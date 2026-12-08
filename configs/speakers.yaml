@@ -1,0 +1,25 @@
+# Canonical speaker registry.
+#
+# Speaker ids are derived from filenames by scripts/inventory_dataset.py
+# (slugified "Surname_Name", take suffixes removed). List here only the
+# corrections that cannot be inferred automatically.
+#
+# `aliases` maps a filename-derived id -> canonical id. Merging variants is
+# important: speaker-disjoint splits must not leak one student across folds.
+default_consent: true
+
+aliases:
+  # "Tolendi_Erkebu" is the same student as "Tolendi_Erkebulan" (4 takes total).
+  tolendi_erkebu: tolendi_erkebulan
+  # "Zoldas_Karina" + "Zoldasbaj_Karina_2/3" => one student, takes 1-3.
+  zoldas_karina: zoldasbaj_karina
+
+# Recordings that cannot be mapped to a student (camera filenames). They are
+# still preprocessed and QA'd, but excluded from CV splits until identified.
+unassigned:
+  - img_7506
+  - img_7513
+
+# Per-speaker consent overrides (default_consent above applies otherwise).
+# Every participant in this corpus has signed consent, including for cloning.
+consent: {}

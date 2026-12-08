@@ -1,0 +1,7 @@
+# Audio loading, acoustic feature extraction, transcription.
+librosa>=0.10.2
+soxr>=0.4
+opensmile>=2.5
+praat-parselmouth>=0.4.3
+pydub>=0.25.1
+faster-whisper>=1.0

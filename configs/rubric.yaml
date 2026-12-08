@@ -1,0 +1,47 @@
+# Speaking-feedback rubric. Thresholds are calibrated on the 62-recording
+# student corpus (WPM p25/p50/p95 = 50 / 69 / 101; pause ratio p50/p95 = 0.22 / 0.48)
+# and can be tuned here without touching code.
+
+weights:
+  fluency: 0.45
+  pace: 0.25
+  vocal_stability: 0.20
+  loudness: 0.10
+
+pace:
+  target_low_wpm: 60.0
+  target_high_wpm: 120.0
+  zero_at_distance: 40.0
+
+fluency:
+  pause_ratio_good: 0.20
+  pause_ratio_bad: 0.45
+  filler_good_per_min: 2.0
+  filler_bad_per_min: 10.0
+  repetition_good_per_min: 0.5
+  repetition_bad_per_min: 4.0
+  component_weights:
+    pauses: 0.5
+    fillers: 0.3
+    repetitions: 0.2
+  level_scores:
+    low: 20
+    medium: 60
+    high: 90
+
+vocal:
+  jitter_good_pct: 1.0
+  jitter_bad_pct: 3.0
+  shimmer_good_pct: 3.5
+  shimmer_bad_pct: 8.0
+  hnr_good_db: 20.0
+  hnr_bad_db: 10.0
+  fallback_semitone_low: 1.2
+  fallback_semitone_high: 6.0
+  fallback_zero_at: 3.0
+
+loudness:
+  std_good_db: 2.0
+  std_bad_db: 8.0
+  zero_at_db: 6.0
+  clipping_penalty_max: 30.0

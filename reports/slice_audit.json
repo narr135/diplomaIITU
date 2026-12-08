@@ -1,0 +1,56 @@
+{
+  "generated_at": "2026-12-05T19:52:25+00:00",
+  "manifest": "/workspace/data/manifests/segments_slice.csv",
+  "ok": true,
+  "n_segments": 1097,
+  "n_recordings": 126,
+  "n_groups": 50,
+  "generators": {
+    "piper": 600,
+    "human": 450,
+    "xtts_v2": 47
+  },
+  "attack_generators": [
+    "piper",
+    "xtts_v2"
+  ],
+  "folds": {
+    "0": {
+      "piper": 120,
+      "human": 90,
+      "xtts_v2": 7
+    },
+    "1": {
+      "piper": 120,
+      "human": 90,
+      "xtts_v2": 10
+    },
+    "2": {
+      "piper": 120,
+      "human": 90,
+      "xtts_v2": 10
+    },
+    "3": {
+      "piper": 120,
+      "human": 90,
+      "xtts_v2": 10
+    },
+    "4": {
+      "piper": 120,
+      "human": 90,
+      "xtts_v2": 10
+    }
+  },
+  "class_balance": {
+    "bonafide": 450,
+    "spoof": 647
+  },
+  "checks": {
+    "duplicate_segment_ids": 0,
+    "groups_spanning_folds": 0,
+    "label_mismatches": 0,
+    "missing_files": 0,
+    "clone_group_mismatches": 0
+  },
+  "missing_file_examples": []
+}

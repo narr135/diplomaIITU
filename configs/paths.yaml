@@ -1,0 +1,11 @@
+# Resolved by src/config.py. All relative paths are relative to the project root.
+# Environment overrides: DIPLOMA_ROOT (project root), DIPLOMA_DATA_DIR (raw audio).
+root: .
+dataset_dir: DATASET
+
+data_dir: data
+manifests_dir: data/manifests
+processed_dir: data/processed
+synthetic_dir: data/synthetic
+models_dir: models
+reports_dir: reports

@@ -1,0 +1,34 @@
+# Dataset / preprocessing conventions. Consumed by the data pipeline as it grows.
+audio:
+  target_sample_rate: 16000
+  channels: 1
+  min_duration_s: 1.0
+  vad_frame_ms: 20
+
+segment:
+  window_s: 4.0
+  hop_s: 2.0
+  min_rms_dbfs: -45.0
+
+splits:
+  protocol: speaker_disjoint
+  folds: 5
+  seed: 1337
+
+language: en
+
+labels:
+  bonafide: 0
+  spoof: 1
+
+# Canonical manifest columns (one CSV row per audio clip).
+manifest:
+  columns:
+    - path
+    - label
+    - generator
+    - speaker_id
+    - text
+    - duration_s
+    - split
+    - source

@@ -1,0 +1,10 @@
+# Optional speech-synthesis stack for building the spoofed (negative) class.
+# Not installed by default; build with: make build INSTALL_TTS=1
+#
+# Keep this isolated from the default image: TTS packages are heavy and often
+# pin older torch/transformers versions, which can break the detector stack.
+piper-tts>=1.2
+
+# XTTS-v2 / Coqui (zero-shot student voice cloning). Uncomment once the
+# detector environment is frozen and you are ready to generate positives.
+# coqui-tts>=0.24

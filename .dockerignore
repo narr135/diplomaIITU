@@ -1,0 +1,32 @@
+.git
+.gitignore
+.gitattributes
+.gitmodules
+.git-credentials
+.git-blame-ignore-revs
+.github/
+.env
+
+# The dataset is bind-mounted at runtime, never baked into the image.
+DATASET/
+data/
+models/
+reports/
+.cache/
+
+# Python / notebook noise
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.ipynb_checkpoints/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# Large artefacts
+*.onnx
+*.pt
+*.pth
+*.ckpt
+*.safetensors

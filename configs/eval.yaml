@@ -1,0 +1,25 @@
+# Evaluation conventions for the anti-spoofing detector.
+# Labels: 0 = bonafide, 1 = spoof. Higher score means "more spoof".
+
+metrics:
+  primary: eer
+  bootstrap_samples: 1000
+  confidence: 0.95
+  # Resample speakers/groups, never individual segments: segments from the
+  # same speaker are pseudo-replicates and would fake narrow intervals.
+  cluster_by: group_id
+  min_dcf:
+    p_target: 0.05
+    c_miss: 1.0
+    c_false_alarm: 10.0
+
+protocols:
+  speaker_cv:
+    fold_column: fold
+  logo:
+    generator_column: generator
+
+slice:
+  seed: 1337
+  max_human_per_speaker: 10
+  max_synthetic_per_recording: 5

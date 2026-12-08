@@ -1,0 +1,5 @@
+# Dashboard + report generation (M4/M6).
+# Kept separate from the model stack so the detector can be installed without a UI.
+gradio>=5.0,<6.0
+fpdf2>=2.8
+jinja2>=3.1

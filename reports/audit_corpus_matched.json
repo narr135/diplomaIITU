@@ -1,0 +1,60 @@
+{
+  "generated_at": "2026-12-05T23:08:03+00:00",
+  "manifest": "/workspace/data/manifests/segments_corpus_matched.csv",
+  "ok": true,
+  "n_segments": 9379,
+  "n_recordings": 167,
+  "n_groups": 50,
+  "generators": {
+    "human": 6262,
+    "xtts_v2": 2517,
+    "piper": 600
+  },
+  "channels": {
+    "human": 6262,
+    "matched": 3117
+  },
+  "attack_generators": [
+    "piper",
+    "xtts_v2"
+  ],
+  "folds": {
+    "0": {
+      "human": 1406,
+      "xtts_v2": 474,
+      "piper": 120
+    },
+    "1": {
+      "human": 1116,
+      "xtts_v2": 484,
+      "piper": 120
+    },
+    "2": {
+      "human": 1491,
+      "xtts_v2": 523,
+      "piper": 120
+    },
+    "3": {
+      "human": 1116,
+      "xtts_v2": 515,
+      "piper": 120
+    },
+    "4": {
+      "human": 1133,
+      "xtts_v2": 521,
+      "piper": 120
+    }
+  },
+  "class_balance": {
+    "bonafide": 6262,
+    "spoof": 3117
+  },
+  "checks": {
+    "duplicate_segment_ids": 0,
+    "groups_spanning_folds": 0,
+    "label_mismatches": 0,
+    "missing_files": 0,
+    "clone_group_mismatches": 0
+  },
+  "missing_file_examples": []
+}

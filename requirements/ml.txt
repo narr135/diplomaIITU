@@ -1,0 +1,11 @@
+# Classical ML + representation learning.
+scikit-learn>=1.5
+transformers>=4.44
+datasets>=2.20
+accelerate>=0.33
+safetensors>=0.4
+tokenizers>=0.19
+huggingface-hub>=0.24
+lightgbm>=4.3
+matplotlib>=3.9
+seaborn>=0.13
