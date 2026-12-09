@@ -1,0 +1,82 @@
+# Pinned pretrained checkpoints used by the offline system.
+#
+# Revisions are Hugging Face snapshot commit hashes. File hashes are SHA-256
+# over the resolved blob, not over the symlink. Generation-only assets are
+# marked required: false because they are not needed for inference.
+version: 1
+generated_at: "2026-12-09T18:30:00+00:00"
+checkpoints:
+  - name: wavlm-base-plus
+    kind: huggingface
+    repo_id: microsoft/wavlm-base-plus
+    revision: 4c66d4806a428f2e922ccfa1a962776e232d487b
+    file: pytorch_model.bin
+    sha256: 3bb273a6ace99408b50cfc81afdbb7ef2de02da2eab0234e18db608ce692fe51
+    size: 377617425
+    required: true
+  - name: wavlm-base-plus-config
+    kind: huggingface
+    repo_id: microsoft/wavlm-base-plus
+    revision: 4c66d4806a428f2e922ccfa1a962776e232d487b
+    file: config.json
+    sha256: fea6df1c2700a3954fc07e70588aecc9055eeb28db2ff57151a2db0d19180ed4
+    size: 2232
+    required: true
+  - name: all-MiniLM-L6-v2
+    kind: huggingface
+    repo_id: sentence-transformers/all-MiniLM-L6-v2
+    revision: 1110a243fdf4706b3f48f1d95db1a4f5529b4d41
+    file: model.safetensors
+    sha256: 53aa51172d142c89d9012cce15ae4d6cc0ca6895895114379cacb4fab128d9db
+    size: 90868376
+    required: true
+  - name: faster-whisper-small.en
+    kind: huggingface
+    repo_id: Systran/faster-whisper-small.en
+    revision: d1d751a5f8271d482d14ca55d9e2deeebbae577f
+    file: model.bin
+    sha256: 62b2a45b05ee59acb4a5341b33ee35e041395d378d418a18acfe4c9e768ee37a
+    size: 483545366
+    required: true
+  - name: xtts-v2
+    kind: local
+    path: data/synthetic/xtts/tts_home/tts/tts_models--multilingual--multi-dataset--xtts_v2/model.pth
+    sha256: c7ea20001c6a0a841c77e252d8409f6a74fb423e79b3206a0771ba5989776187
+    size: 1867929118
+    required: false
+  - name: xtts-v2-speakers
+    kind: local
+    path: data/synthetic/xtts/tts_home/tts/tts_models--multilingual--multi-dataset--xtts_v2/speakers_xtts.pth
+    sha256: f0f6137c19a4eab0cbbe4c99b5babacf68b1746e50da90807708c10e645b943b
+    size: 7754818
+    required: false
+  - name: piper-en_US-amy-low
+    kind: local
+    path: data/synthetic/piper/voices/en_US-amy-low.onnx
+    sha256: a5a91abb7de0f104358a25aded480ddacf1ff0762886325886ec406a2e86aab3
+    size: 63104526
+    required: false
+  - name: piper-en_US-danny-low
+    kind: local
+    path: data/synthetic/piper/voices/en_US-danny-low.onnx
+    sha256: 56a9ae9499e961514f060aac2866cb323a21e5989592fc4f208e56fdc323ab64
+    size: 63104526
+    required: false
+  - name: piper-en_US-kathleen-low
+    kind: local
+    path: data/synthetic/piper/voices/en_US-kathleen-low.onnx
+    sha256: 87adf17f5326bc0782282147a8b9788406236245f0f9b0e68dacb651bc1de8b6
+    size: 63104526
+    required: false
+  - name: piper-en_US-lessac-low
+    kind: local
+    path: data/synthetic/piper/voices/en_US-lessac-low.onnx
+    sha256: f7d01dde371555732c4c314111ac79672b1a5ce2fc19266ab42178fd8df7f375
+    size: 63201294
+    required: false
+  - name: piper-en_GB-alan-low
+    kind: local
+    path: data/synthetic/piper/voices/en_GB-alan-low.onnx
+    sha256: a1f60584620a2bed203de823d08f5abb336fb15f3d6f33f8c341e3e2cabf5dde
+    size: 63104526
+    required: false

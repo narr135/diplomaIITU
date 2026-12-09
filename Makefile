@@ -51,7 +51,7 @@ RUN_FLAGS := \
 	-w /workspace \
 	--shm-size=8g
 
-.PHONY: help build build-rocm prepare up up-rocm down logs shell url inventory qa manifest preprocess transcribe transcripts-summary piper piper-matched xtts noise-bank corpus-xtts slice slice-corpus slice-corpus-clean audit features features-wavlm eval eval-wavlm train-final train-final-wavlm export-onnx fluency-data fluency-train corpus-eval clean-ablation summary batch-summary dashboard predict test lint fmt clean clean-images
+.PHONY: help build build-rocm prepare up up-rocm down logs shell url inventory qa manifest preprocess transcribe transcripts-summary piper piper-matched xtts noise-bank corpus-xtts slice slice-corpus slice-corpus-clean audit features features-wavlm eval eval-wavlm train-final train-final-wavlm export-onnx fluency-data fluency-train corpus-eval clean-ablation summary batch-summary dashboard predict checkpoints test lint fmt clean clean-images
 
 help: ## Show this help
 	@awk 'BEGIN {FS = ":.*##"; printf "\nUsage: make <target>\n\n"} \
@@ -200,6 +200,9 @@ dashboard: ## Launch the Gradio dashboard on http://localhost:$(DASHBOARD_PORT)
 
 predict: ## Score one WAV with the offline detector (INPUT=path)
 	docker exec $(CONTAINER) python3 -m scripts.predict --input $(INPUT)
+
+checkpoints: ## Verify pinned pretrained checkpoint hashes
+	docker exec $(CONTAINER) python3 scripts/verify_checkpoints.py
 
 test: ## Run the test suite inside the container
 	docker exec $(CONTAINER) pytest -q
