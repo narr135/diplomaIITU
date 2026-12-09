@@ -9,6 +9,7 @@ from src.analysis.speech import analyze_speech, highlight_transcript
 from src.dashboard.app import (
     _auth_details,
     _authenticity_markdown,
+    _content_markdown,
     _metrics_frame,
     _recommendations_markdown,
     _score_markdown,
@@ -74,3 +75,26 @@ def test_handlers_render_expected_text() -> None:
 def test_build_demo_constructs_blocks() -> None:
     demo = build_demo()
     assert type(demo).__name__ == "Blocks"
+
+
+def test_content_handlers() -> None:
+    report = _report()
+    report["content"] = {
+        "available": True,
+        "score": 78.0,
+        "semantic_score": 75.0,
+        "coverage": 0.7,
+        "relevance": 0.8,
+        "semantic_similarity": 0.55,
+        "key_terms": {
+            "found": ["answer"],
+            "missing": ["detail"],
+            "count": 2,
+            "coverage": 0.5,
+        },
+        "recommendations": [],
+    }
+
+    assert "78 / 100" in _content_markdown(report)
+    assert "Content" in _content_markdown(report)
+    assert "Content" in _metrics_frame(report)["Metric"].tolist()

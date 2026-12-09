@@ -80,6 +80,23 @@ TEMPLATE = """<!doctype html>
     </ul>
   </div>
 
+  {% if content and content.available %}
+  <h2>Content</h2>
+  <div class="card">
+    <table>
+      <tr><th>Content score</th><td>{{ "%.0f"|format(content.score) }} / 100</td></tr>
+      <tr><th>Semantic score</th><td>{{ "%.0f"|format(content.semantic_score) }} / 100</td></tr>
+      <tr><th>Model-answer coverage</th><td>{{ "%.0f"|format(content.coverage * 100) }}%</td></tr>
+      <tr><th>Response relevance</th><td>{{ "%.0f"|format(content.relevance * 100) }}%</td></tr>
+      <tr><th>Whole-answer cosine</th><td>{{ "%.2f"|format(content.semantic_similarity) }}</td></tr>
+      <tr><th>Key-term coverage</th><td>{{ content.key_terms.found|length }} / {{ content.key_terms.count }}</td></tr>
+    </table>
+    {% if content.key_terms.missing %}
+    <p class="small"><strong>Missing key terms:</strong> {{ content.key_terms.missing|join(", ") }}</p>
+    {% endif %}
+  </div>
+  {% endif %}
+
   <h2>Speech</h2>
   <div class="card">
     <table>
@@ -156,6 +173,7 @@ def render_html(report: dict[str, object], charts_png: dict[str, bytes] | None =
         "transcript": escape(str(speech.get("highlighted") or speech.get("transcript") or "")),
         "charts": charts,
         "fluency": report.get("fluency"),
+        "content": report.get("content"),
         "spoof": spoof,
     }
     return Template(TEMPLATE).render(**context)

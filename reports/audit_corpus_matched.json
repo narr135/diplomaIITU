@@ -1,18 +1,18 @@
 {
-  "generated_at": "2026-12-05T23:08:03+00:00",
+  "generated_at": "2026-12-09T09:43:40+00:00",
   "manifest": "/workspace/data/manifests/segments_corpus_matched.csv",
   "ok": true,
-  "n_segments": 9379,
-  "n_recordings": 167,
-  "n_groups": 50,
+  "n_segments": 14178,
+  "n_recordings": 231,
+  "n_groups": 71,
   "generators": {
-    "human": 6262,
-    "xtts_v2": 2517,
+    "human": 10005,
+    "xtts_v2": 3573,
     "piper": 600
   },
   "channels": {
-    "human": 6262,
-    "matched": 3117
+    "human": 10005,
+    "matched": 4173
   },
   "attack_generators": [
     "piper",
@@ -20,34 +20,34 @@
   ],
   "folds": {
     "0": {
-      "human": 1406,
-      "xtts_v2": 474,
+      "human": 2370,
+      "xtts_v2": 785,
       "piper": 120
     },
     "1": {
-      "human": 1116,
-      "xtts_v2": 484,
+      "human": 1529,
+      "xtts_v2": 697,
       "piper": 120
     },
     "2": {
-      "human": 1491,
-      "xtts_v2": 523,
+      "human": 2145,
+      "xtts_v2": 673,
       "piper": 120
     },
     "3": {
-      "human": 1116,
-      "xtts_v2": 515,
+      "human": 2020,
+      "xtts_v2": 756,
       "piper": 120
     },
     "4": {
-      "human": 1133,
-      "xtts_v2": 521,
+      "human": 1941,
+      "xtts_v2": 662,
       "piper": 120
     }
   },
   "class_balance": {
-    "bonafide": 6262,
-    "spoof": 3117
+    "bonafide": 10005,
+    "spoof": 4173
   },
   "checks": {
     "duplicate_segment_ids": 0,

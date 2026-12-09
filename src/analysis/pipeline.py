@@ -9,7 +9,8 @@ from pathlib import Path
 import numpy as np
 
 from src.analysis.acoustic import analyze_acoustic, voice_stability
-from src.analysis.rubric import evaluate
+from src.analysis.content import assess_content
+from src.analysis.rubric import evaluate, load_rubric
 from src.analysis.speech import analyze_speech, highlight_transcript
 from src.asr import transcribe_recording
 from src.audio import read_audio
@@ -60,6 +61,10 @@ def analyze_response(
     vowel: dict[str, object] | None = None,
     config: dict | None = None,
     fluency_model=None,
+    model_answer: str | None = None,
+    key_terms: str | list[str] | None = None,
+    content_config: dict | None = None,
+    text_encoder=None,
 ) -> dict[str, object]:
     samples = load_audio(audio_path)
     acoustic = analyze_acoustic(samples, TARGET_SR)
@@ -68,18 +73,37 @@ def analyze_response(
         transcription["words"], float(transcription["duration_s"])  # type: ignore[arg-type]
     )
     duration = round(float(len(samples) / TARGET_SR), 2)
+    rubric = config or load_rubric()
 
     fluency_prediction = None
     fluency_level = None
+    fluency_gated = False
     if fluency_model is not None:
         fluency_prediction = fluency_model.predict_analysis(acoustic, speech, duration)
-        fluency_level = fluency_prediction.get("level")
+        gate = float(rubric.get("fluency", {}).get("model_gate", 0.55))
+        if float(fluency_prediction.get("probability", 0.0)) >= gate:
+            fluency_level = fluency_prediction.get("level")
+        else:
+            fluency_gated = True
+
+    content = None
+    if model_answer and str(model_answer).strip():
+        content = assess_content(
+            str(transcription["text"]),
+            str(model_answer),
+            key_terms,
+            config=content_config,
+            encoder=text_encoder,
+        )
+
     evaluation = evaluate(
         acoustic,
         speech,
         vowel=vowel,
-        config=config,
+        config=rubric,
         fluency_level=fluency_level,
+        content=content,
+        fluency_gated=fluency_gated,
     )
     return {
         "duration_s": duration,
@@ -92,6 +116,8 @@ def analyze_response(
         },
         "speech": {**speech, "highlighted": highlight_transcript(speech)},
         "fluency": fluency_prediction,
+        "fluency_gated": fluency_gated,
+        "content": content,
         "evaluation": evaluation,
     }
 

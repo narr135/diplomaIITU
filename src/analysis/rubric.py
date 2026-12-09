@@ -15,9 +15,10 @@ DEFAULT_CONFIG_PATH = Path(__file__).resolve().parents[2] / "configs" / "rubric.
 
 DEFAULTS: dict[str, object] = {
     "weights": {
-        "fluency": 0.45,
-        "pace": 0.25,
-        "vocal_stability": 0.20,
+        "content": 0.30,
+        "fluency": 0.30,
+        "pace": 0.15,
+        "vocal_stability": 0.15,
         "loudness": 0.10,
     },
     "pace": {
@@ -32,6 +33,7 @@ DEFAULTS: dict[str, object] = {
         "filler_bad_per_min": 10.0,
         "repetition_good_per_min": 0.5,
         "repetition_bad_per_min": 4.0,
+        "model_gate": 0.55,
         "component_weights": {"pauses": 0.5, "fillers": 0.3, "repetitions": 0.2},
         "level_scores": {"low": 20, "medium": 60, "high": 90},
     },
@@ -320,6 +322,8 @@ def evaluate(
     *,
     vowel: dict[str, object] | None = None,
     fluency_level: str | None = None,
+    content: dict[str, object] | None = None,
+    fluency_gated: bool = False,
     config: dict | None = None,
 ) -> dict[str, object]:
     rubric = config or load_rubric()
@@ -328,8 +332,14 @@ def evaluate(
     pace = score_pace(speech, rubric)
     vocal, vocal_approximate = score_vocal(acoustic, vowel, rubric)
     loudness = score_loudness(acoustic, rubric)
+    content_score = (
+        float(content["score"])
+        if content and content.get("available") and content.get("score") is not None
+        else None
+    )
 
     scores = {
+        "content": content_score,
         "fluency": fluency,
         "pace": pace,
         "vocal_stability": vocal,
@@ -353,18 +363,24 @@ def evaluate(
     if fluency_level is None and fluency is not None:
         fluency_level = "high" if fluency >= 80 else "medium" if fluency >= 55 else "low"
 
+    recommendations = _recommendations(rounded_scores, speech, acoustic, vowel, rubric)
+    if content and content.get("available"):
+        recommendations = [*recommendations, *content.get("recommendations", [])]
+
     return {
         "scores": rounded_scores,
         "weights": weights,
         "overall": round(overall, 1),
         "grade": _grade(overall),
         "fluency_level": fluency_level,
+        "fluency_gated": fluency_gated,
         "fluency_components": {
             key: (round(float(value), 1) if value is not None else None)
             for key, value in fluency_parts.items()
         },
         "vocal_stability_approximate": vocal_approximate,
-        "recommendations": _recommendations(rounded_scores, speech, acoustic, vowel, rubric),
+        "content_available": bool(content and content.get("available")),
+        "recommendations": recommendations,
     }
 
 

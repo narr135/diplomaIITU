@@ -65,3 +65,23 @@ def test_vowel_metrics_override_pitch_fallback() -> None:
 
     assert result["vocal_stability_approximate"] is False
     assert float(result["scores"]["vocal_stability"]) > 80.0
+
+
+def test_content_criterion_and_gate() -> None:
+    content = {"available": True, "score": 80.0, "recommendations": []}
+
+    result = evaluate(
+        _acoustic(), _speech(), content=content, fluency_gated=True
+    )
+
+    assert result["scores"]["content"] == 80.0
+    assert result["content_available"] is True
+    assert result["fluency_gated"] is True
+    assert result["overall"] > 0
+
+
+def test_content_absent_is_renormalised() -> None:
+    result = evaluate(_acoustic(), _speech())
+
+    assert result["scores"]["content"] is None
+    assert result["content_available"] is False

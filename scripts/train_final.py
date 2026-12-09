@@ -31,6 +31,39 @@ def _matrix(manifest: pd.DataFrame, features_path: Path) -> np.ndarray:
     return np.where(np.isfinite(values), values, 0.0)
 
 
+def _calibration(
+    settings, feature: str, model: str
+) -> dict[str, float] | None:
+    prefixes = {
+        ("wavlm", "linear"): "eval_corpus_matched_wavlm_linear",
+        ("egemaps", "svm"): "eval_corpus_matched_egemaps_svm",
+    }
+    prefix = prefixes.get((feature, model))
+    if prefix is None:
+        return None
+    frames = []
+    for protocol in ("speaker_cv", "logo"):
+        path = settings.reports_dir / f"{prefix}_{protocol}" / "scores.csv"
+        if path.exists():
+            frames.append(pd.read_csv(path))
+    if not frames:
+        return None
+    scores = np.concatenate([frame["score"].to_numpy(dtype=np.float64) for frame in frames])
+    labels = np.concatenate([frame["label"].to_numpy(dtype=np.int64) for frame in frames])
+    if np.unique(labels).size < 2:
+        return None
+
+    from sklearn.linear_model import LogisticRegression
+
+    calibrator = LogisticRegression(C=1e6, solver="lbfgs", max_iter=1000)
+    calibrator.fit(scores.reshape(-1, 1), labels)
+    return {
+        "a": float(calibrator.coef_[0][0]),
+        "b": float(calibrator.intercept_[0]),
+        "n": int(scores.size),
+    }
+
+
 def main(argv: list[str] | None = None) -> int:
     settings = load_settings()
     parser = argparse.ArgumentParser(description=__doc__)
@@ -57,11 +90,13 @@ def main(argv: list[str] | None = None) -> int:
     scores = scorer.score(matrix)
     result = eer(scores, labels)
     scale = float(np.std(scores))
+    calibration = _calibration(settings, args.feature, args.model)
     predictor = SpoofPredictor(
         feature=args.feature,
         scorer=scorer,
         threshold=float(result.threshold),
         scale=max(scale, 1e-6),
+        calibration=calibration,
         metadata={
             "generated_at": datetime.now(UTC).isoformat(timespec="seconds"),
             "manifest": str(args.manifest),
@@ -69,6 +104,7 @@ def main(argv: list[str] | None = None) -> int:
             "model": args.model,
             "n_segments": int(matrix.shape[0]),
             "train_eer": round(float(result.eer), 4),
+            "calibration": calibration,
             "warning": "training-set EER is optimistic; use the CV reports for results",
         },
     )
@@ -84,6 +120,7 @@ def main(argv: list[str] | None = None) -> int:
                 "train_eer": round(float(result.eer), 4),
                 "threshold": round(float(result.threshold), 4),
                 "scale": round(float(scale), 4),
+                "calibration": calibration,
             },
             indent=2,
         )

@@ -3,9 +3,10 @@
 # and can be tuned here without touching code.
 
 weights:
-  fluency: 0.45
-  pace: 0.25
-  vocal_stability: 0.20
+  content: 0.30
+  fluency: 0.30
+  pace: 0.15
+  vocal_stability: 0.15
   loudness: 0.10
 
 pace:
@@ -20,6 +21,7 @@ fluency:
   filler_bad_per_min: 10.0
   repetition_good_per_min: 0.5
   repetition_bad_per_min: 4.0
+  model_gate: 0.55
   component_weights:
     pauses: 0.5
     fillers: 0.3

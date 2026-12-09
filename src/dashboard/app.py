@@ -13,6 +13,7 @@ os.environ.setdefault("GRADIO_ANALYTICS_ENABLED", "False")
 import gradio as gr
 import pandas as pd
 
+from src.analysis.content import load_content_config
 from src.analysis.pipeline import analyze_response, analyze_vowel
 from src.config import load_settings
 from src.dashboard import models as model_registry
@@ -24,6 +25,12 @@ from src.report.charts import pitch_figure
 SETTINGS = load_settings()
 MODELS_ROOT = SETTINGS.models_dir
 DEFAULT_MODEL_PATH = str(model_registry.default_model_path(MODELS_ROOT))
+CONTENT_CONFIG = load_content_config()
+CONTENT_TASKS = {
+    str(task.get("id")): task
+    for task in (CONTENT_CONFIG.get("tasks") or [])
+    if task.get("id")
+}
 _ASR = None
 _PROGRESS = gr.Progress()
 
@@ -98,6 +105,8 @@ def _report_markdown(report: dict[str, object], entry) -> str:
 def _score_markdown(report: dict) -> str:
     evaluation = report["evaluation"]
     level = evaluation.get("fluency_level") or "n/a"
+    if evaluation.get("fluency_gated"):
+        level = f"{level} (rubric)"
     grade = str(evaluation.get("grade", "")).replace("_", " ").title()
     return (
         f"## {evaluation['overall']:.0f} / 100\n"
@@ -121,13 +130,41 @@ def _metrics_frame(report: dict) -> pd.DataFrame:
     ]
     fluency = report.get("fluency")
     if fluency:
+        gated = bool(report.get("fluency_gated"))
+        suffix = " (gated; rubric used)" if gated else ""
         rows.append(
             (
                 "Fluency model",
-                f"{fluency.get('level')} (model p={float(fluency.get('probability', 0.0)):.2f})",
+                f"{fluency.get('level')} (model p={float(fluency.get('probability', 0.0)):.2f}){suffix}",
+            )
+        )
+    content = report.get("content")
+    if content and content.get("available"):
+        terms = content.get("key_terms", {})
+        rows.append(
+            (
+                "Content",
+                f"{float(content.get('score', 0)):.0f}/100 "
+                f"(semantic {float(content.get('semantic_score', 0)):.0f}, "
+                f"terms {len(terms.get('found', []))}/{int(terms.get('count', 0))})",
             )
         )
     return pd.DataFrame(rows, columns=["Metric", "Value"])
+
+
+def _content_markdown(report: dict) -> str:
+    content = report.get("content")
+    if not content or not content.get("available"):
+        return "### Content\nNo model answer supplied."
+    terms = content.get("key_terms", {})
+    missing = ", ".join(str(term) for term in terms.get("missing", [])) or "none"
+    return (
+        f"### Content\n**{float(content.get('score', 0)):.0f} / 100** "
+        f"&middot; model-answer coverage {float(content.get('coverage', 0)) * 100:.0f}% "
+        f"&middot; relevance {float(content.get('relevance', 0)) * 100:.0f}%\n\n"
+        f"Key terms: {len(terms.get('found', []))}/{int(terms.get('count', 0))} found. "
+        f"Missing: {missing}"
+    )
 
 
 def _recommendations_markdown(report: dict) -> str:
@@ -188,11 +225,23 @@ def _auth_details(report: dict) -> tuple[pd.DataFrame, str]:
     return pd.DataFrame(rows), detail
 
 
-def analyze(audio_path: str | None, model_path: str | None, progress=_PROGRESS):
+def analyze(
+    audio_path: str | None,
+    model_path: str | None,
+    model_answer: str | None,
+    key_terms: str | None,
+    progress=_PROGRESS,
+):
     if not audio_path:
         raise gr.Error("Record or upload a response first.")
     progress(0.05, desc="Decoding audio")
-    result = analyze_response(audio_path, get_asr(), fluency_model=get_fluency_model())
+    result = analyze_response(
+        audio_path,
+        get_asr(),
+        fluency_model=get_fluency_model(),
+        model_answer=model_answer,
+        key_terms=key_terms,
+    )
     progress(0.7, desc="Scoring")
     spoof = predict_authenticity(audio_path, model_path=model_path)
     report = build_report(result, spoof=spoof, meta={"source": Path(audio_path).name})
@@ -205,6 +254,7 @@ def analyze(audio_path: str | None, model_path: str | None, progress=_PROGRESS):
         _metrics_frame(report),
         report["speech"]["highlighted"],
         _recommendations_markdown(report),
+        _content_markdown(report),
         charts["pitch"],
         charts["energy"],
         charts["mfcc"],
@@ -245,6 +295,15 @@ def build_files(report: dict | None):
     html_path.write_text(render_html(report, pngs), encoding="utf-8")
     pdf_path = render_pdf(report, directory / "report.pdf", pngs)
     return [str(json_path), str(html_path), str(pdf_path)]
+
+
+def load_content_preset(name: str | None):
+    task = CONTENT_TASKS.get(name or "")
+    if task is None:
+        return "", ""
+    answer = str(task.get("model_answer", ""))
+    terms = "\n".join(str(term) for term in task.get("key_terms", []))
+    return answer, terms
 
 
 def export_current_model(model_path: str | None) -> str:
@@ -339,11 +398,23 @@ def build_demo() -> gr.Blocks:
                 type="filepath",
                 label="Response recording (aim for 30-90 seconds)",
             )
+            with gr.Accordion("Content assessment (optional)", open=False):
+                content_preset = gr.Dropdown(
+                    choices=list(CONTENT_TASKS), value=None, label="Preset"
+                )
+                model_answer = gr.Textbox(
+                    lines=5, label="Instructor model answer"
+                )
+                key_terms = gr.Textbox(
+                    lines=2,
+                    label="Key terms (comma or newline; aliases with |)",
+                )
             analyze_button = gr.Button("Analyze response", variant="primary")
             score = gr.Markdown()
             metrics = gr.Dataframe(headers=["Metric", "Value"], interactive=False, wrap=True)
             transcript = gr.Markdown()
             recommendations = gr.Markdown()
+            content_summary = gr.Markdown()
             with gr.Row():
                 pitch_plot = gr.Plot(label="Pitch")
                 energy_plot = gr.Plot(label="Loudness")
@@ -438,13 +509,14 @@ def build_demo() -> gr.Blocks:
 
         analyze_button.click(
             analyze,
-            inputs=[audio, active_model],
+            inputs=[audio, active_model, model_answer, key_terms],
             outputs=[
                 state,
                 score,
                 metrics,
                 transcript,
                 recommendations,
+                content_summary,
                 pitch_plot,
                 energy_plot,
                 mfcc_plot,
@@ -454,6 +526,11 @@ def build_demo() -> gr.Blocks:
                 auth_windows,
                 auth_detail,
             ],
+        )
+        content_preset.change(
+            load_content_preset,
+            inputs=content_preset,
+            outputs=[model_answer, key_terms],
         )
         vowel_button.click(
             check_vowel,

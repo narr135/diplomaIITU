@@ -88,3 +88,18 @@ def test_onnx_predictor_bonafide() -> None:
 
     assert result["decision"] == "bonafide"
     assert float(result["probability"]) < 0.5
+
+
+def test_calibrated_probability() -> None:
+    predictor = SpoofPredictor(
+        feature="egemaps",
+        scorer=_DummyScorer(2.0),
+        threshold=0.0,
+        scale=1.0,
+        calibration={"a": 1.0, "b": 0.0},
+    )
+    predictor._features = lambda chunk: np.zeros((1, 1), dtype=np.float64)  # type: ignore[method-assign]
+
+    result = predictor.predict_waveform(_tone())
+
+    assert abs(float(result["probability"]) - 0.8808) < 1e-3

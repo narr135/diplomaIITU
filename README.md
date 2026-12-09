@@ -24,7 +24,7 @@ make dashboard
 
 Then open <http://localhost:7860>. Record or upload an English response, press **Analyze response**, and read the report.
 
-The first analysis downloads two public models (Whisper and WavLM, about 1 GB total) from Hugging Face. After that, the dashboard works offline.
+The first analysis downloads Whisper (about 500 MB). If the joblib detector is used, WavLM is downloaded too (about 360 MB); the ONNX export needs no WavLM download. Content assessment downloads all-MiniLM-L6-v2 (about 80 MB) the first time a model answer is supplied. After that, the dashboard works offline.
 
 Stop the dashboard with `Ctrl+C`, then stop the container with `make down`.
 
@@ -37,7 +37,7 @@ Stop the dashboard with `Ctrl+C`, then stop the container with `make down`.
 | Linux | Tested on this machine; macOS should work with Docker Desktop, Windows via WSL2 is untested |
 | Docker | Version 24 or newer; the `docker compose` plugin is not required |
 | Make | The supported entry point for every command |
-| Raw corpus | A folder named `DATASET/` in the project root; not included in this repository |
+| Raw corpus | `DATASET/AUDIO1` and `DATASET/AUDIO2` (or set `DIPLOMA_DATA_DIR`); not included in this repository |
 | GPU (optional) | Only needed for cloning/training. The dashboard uses the CPU by design |
 
 The CPU image is enough for the dashboard and for scoring single files. The GPU image is used to generate synthetic speech and to extract WavLM embeddings for the full corpus. The dashboard itself always runs on CPU, so a GPU container does not make it faster.
@@ -98,7 +98,7 @@ The dashboard inside the container always listens on 7860; `DASHBOARD_PORT` only
 
 | Tab | What it is for |
 |---|---|
-| **Response** | Record or upload a response. Shows the overall score, a metric table, the transcript, recommendations, pitch, loudness, MFCCs, a speech/pause timeline, and a criteria chart |
+| **Response** | Record or upload a response. Optional content fields: instructor model answer, key terms, and task presets. Shows the overall score, a metric table, the transcript, recommendations, content summary, pitch, loudness, MFCCs, a speech/pause timeline, and a criteria chart |
 | **Vocal stability** | Record a sustained "ahh" for 4-6 seconds. Jitter, shimmer and HNR are only meaningful on a steady vowel, so they live in their own tab |
 | **Report** | Build downloadable JSON, HTML and PDF reports from the last analyzed response |
 | **Authenticity** | Human-vs-AI estimate for the last response, including per-window scores and an input-quality warning |
@@ -108,16 +108,26 @@ The score is **formative feedback**, not an official grade. The authenticity res
 
 ### What "score" means
 
-The 0-100 score combines four criteria:
+The 0-100 score combines five criteria:
 
 | Criterion | Weight | Plain-language meaning |
 |---|---|---|
-| Fluency | 45% | Pauses, filler words, repetitions |
-| Pace | 25% | Words per minute compared with a comfortable band |
-| Vocal stability | 20% | Pitch variation and, on the vowel tab, jitter/shimmer |
+| Content | 30% | Semantic similarity to the instructor model answer plus key-term coverage |
+| Fluency | 30% | Pauses, filler words, repetitions |
+| Pace | 15% | Words per minute compared with a comfortable band |
+| Vocal stability | 15% | Pitch variation and, on the vowel tab, jitter/shimmer |
 | Loudness | 10% | Consistency and clipping |
 
 A fluency classifier trained on the public Speechocean762 corpus contributes to the fluency criterion. The rubric remains visible and adjustable in `configs/rubric.yaml`.
+
+### Content assessment
+
+Content assessment is optional and is enabled when you supply an instructor model answer in the Response tab. It combines:
+
+- **semantic comparison** - both texts are split into sentence-like units, embedded with `all-MiniLM-L6-v2`, and compared with cosine similarity. The report shows model-answer coverage, response relevance, and whole-answer cosine.
+- **key-term search** - normalized phrase matching with optional aliases (`term|alias`). The report lists found and missing terms.
+
+The content score is 70% semantic and 30% key-term coverage by default. If no model answer is supplied, the content criterion is skipped and the remaining weights are renormalized. Optional task presets live in `configs/content.yaml`; the dashboard still accepts custom answers and terms.
 
 ---
 
@@ -136,7 +146,8 @@ A fluency classifier trained on the public Speechocean762 corpus contributes to 
 │   ├── dataset.yaml           Sample rate, segmentation, labels, splits
 │   ├── speakers.yaml          Speaker aliases, consent, unassigned files
 │   ├── eval.yaml              Evaluation protocol and slice sizes
-│   └── rubric.yaml            Score weights and feedback thresholds
+│   ├── rubric.yaml            Score weights and feedback thresholds
+│   └── content.yaml           Content model, weights, key-term presets
 ├── docker/
 │   ├── install-system.sh      apt packages and UID/GID-matched user
 │   └── entrypoint.sh          JupyterLab launcher
@@ -168,7 +179,9 @@ A fluency classifier trained on the public Speechocean762 corpus contributes to 
 ├── models/                    Small trained bundles; large ONNX is ignored
 ├── reports/                   Summary and audits; large eval dumps are ignored
 ├── data/                      Generated data (ignored)
-└── DATASET/                   Raw student recordings (local only)
+└── DATASET/
+    ├── AUDIO1/              Old batch (64 files, 45 assigned speakers)
+    └── AUDIO2/              New batch (43 files, 21 new speakers)
 ```
 
 The small `models/*.joblib` bundles are included. The 361 MB `spoof_bundle.onnx` is not committed; generate it with `make export-onnx` after training.
@@ -197,16 +210,23 @@ You can regenerate everything from the raw corpus with the commands below. The r
 
 | Property | Value |
 |---|---|
-| Files | 64 |
-| Duration | about 4.85 hours |
-| Size | 3.35 GB |
+| Files | 107 (64 in `AUDIO1`, 43 in `AUDIO2`) |
+| Duration | about 7.39 hours |
+| Size | 5.1 GB |
 | Format | WAV PCM s16le |
-| Sample rate | 48 kHz (one file at 44.1 kHz) |
-| Channels | Stereo; one side is usually silent |
-| Active channel | Detected per file (right in 29, left in 35) |
-| Speakers | 45 assigned, 2 unassigned |
+| Sample rate | 48 kHz (105 files), 44.1 kHz (2 files) |
+| Channels | Stereo; one side is silent in 100 files |
+| Active channel | Detected per file (right in 51, left in 56) |
+| Speakers | 66 assigned, 2 unassigned |
 
-Filename pattern: `Surname_Name[_take].MOV.wav`. Two `IMG_*.MOV.wav` files cannot be mapped automatically and are excluded until assigned.
+Filename conventions:
+
+- `AUDIO1`: `Surname_Name[_take].MOV.wav`.
+- `AUDIO2`: `Surname Name (take).wav`.
+
+`Nurlanuly Margulan` appears in both batches and is treated as one student, so both recordings stay in the same fold. The two `IMG_*.MOV.wav` files in `AUDIO1` cannot be mapped automatically and are excluded until assigned.
+
+The new batch adds 21 speakers; the old batch is not replaced. The inventory scans `DATASET/` recursively, so both folders are picked up together.
 
 ---
 
@@ -217,8 +237,9 @@ The pipeline is numbered. Run each stage from the project root. Most commands pr
 ### 0. Place the raw data
 
 ```bash
-# The repository must contain a DATASET/ folder with the 64 WAV files.
-ls DATASET | head
+# DATASET/ contains AUDIO1/ and AUDIO2/. Both are scanned recursively.
+ls DATASET/AUDIO1 | head
+ls DATASET/AUDIO2 | head
 ```
 
 If the folder lives somewhere else, set `DIPLOMA_DATA_DIR` before running commands:
@@ -254,6 +275,8 @@ What you get:
 - `data/processed/16k/<speaker>/<recording>.wav` - 16 kHz mono;
 - `data/manifests/segments_human.csv` - 4-second windows with offsets, speech ratio and level.
 
+Current combined run: 107 recordings -> **10,202 segments** (11.3 hours of window-time).
+
 Expected time: a few minutes; about 534 MB of normalised audio.
 
 ### 3. Transcribe
@@ -272,6 +295,8 @@ What you get:
 
 - `data/manifests/transcripts.csv` - one row per recording;
 - `data/processed/transcripts/<speaker>/<recording>.json` - words with timestamps.
+
+Current combined run: 105 transcriptions, all English, none empty.
 
 Expected time: several minutes on CPU; the first run downloads the Whisper model.
 
@@ -317,7 +342,7 @@ What you get:
 - `data/synthetic/xtts/...` - clean versions for the ablation;
 - `data/manifests/segments_xtts_{clean,matched}.csv`, `segments_piper{,_matched}.csv`.
 
-Expected time: roughly 3-5 hours on an RX 7800 XT for 45 speakers. The first XTTS run downloads about 1.8 GB and asks you to accept the non-commercial CPML license once.
+Expected time: the existing `AUDIO1` clones are reused; the 21 new speakers add roughly 2-4 hours on an RX 7800 XT. The first XTTS run downloads about 1.8 GB and asks you to accept the non-commercial CPML license once.
 
 ### 6. Build the evaluation slices
 
@@ -441,6 +466,7 @@ make summary
 | `make export-onnx` | Export ONNX and verify parity | under a minute |
 | `make fluency-data` / `fluency-train` | Fluency head | minutes |
 | `make summary` | Aggregate reports | seconds |
+| `make batch-summary` | Per-batch (AUDIO1/AUDIO2) EER breakdown | seconds |
 | `make predict INPUT=path` | Score one WAV offline | seconds to a minute |
 | `make test` | Run pytest | about a minute |
 | `make lint` / `make fmt` | Ruff / black | seconds |
@@ -470,19 +496,41 @@ The predictor uses the ONNX graph when `models/spoof_bundle.onnx` exists, and th
 
 ## What the numbers mean
 
-The detector is evaluated with **EER** (equal error rate). Lower is better. At the EER point, the false-accept rate and false-reject rate are equal. An EER of 0.39% means roughly four mistakes per thousand balanced decisions.
+The detector is evaluated with **EER** (equal error rate). Lower is better. At the EER point, the false-accept rate and false-reject rate are equal. An EER of 0.65% means roughly six or seven mistakes per thousand balanced decisions.
 
 Matched-corpus segment-level EER:
 
 | Model | Speaker-disjoint CV | Unseen generator (LOGO) |
 |---|---|---|
-| WavLM + linear | 0.39% | 3.69% |
-| LFCC + GMM | 4.47% | 16.71% |
-| eGeMAPS + SVM | 13.06% | 33.95% |
+| WavLM + linear | 0.65% | 2.95% |
+| LFCC + GMM | 6.35% | 18.72% |
+| eGeMAPS + SVM | 11.73% | 36.28% |
 
-The clean-clone ablation is easier (for example, SVM 8.22% vs 13.06% in speaker CV). The difference is the channel shortcut that the matched condition removes.
+WavLM per batch:
+
+| Batch | Speaker-disjoint CV | Unseen generator (LOGO) |
+|---|---|---|
+| AUDIO1 (old batch) | 0.52% | 3.06% |
+| AUDIO2 (new batch) | 0.87% | 3.75% |
+
+The clean-clone ablation (handcrafted baselines) is:
+
+| Model | Speaker CV clean -> matched | LOGO clean -> matched |
+|---|---|---|
+| eGeMAPS + SVM | 9.78% -> 11.73% | 32.33% -> 36.28% |
+| LFCC + GMM | 2.74% -> 6.35% | 19.95% -> 18.72% |
+
+The matched condition is harder for speaker CV; the LOGO change is smaller and within the confidence interval. WavLM is evaluated on the matched corpus only.
 
 These numbers come from held-out folds, not from the final bundle, which is refit on all data for deployment. Do not quote the final bundle's training EER; it is zero by construction.
+
+### Reliability notes
+
+- Authenticity probabilities are Platt-calibrated on 28,356 out-of-fold scores. The decision threshold is unchanged. The calibration prior reflects the corpus class balance (about 29% spoof), not an application-specific prior.
+- The fluency head is gated at 0.55. Below that, the rubric-only fluency score is used and the interface says "(rubric)". The head is still trained on read speech, so it remains a proxy on spontaneous answers.
+- ASR errors propagate into the transcript, content assessment, pace and pause metrics. Filler and repetition counts are approximate because Whisper tends to clean up disfluencies.
+- Content assessment depends on the supplied model answer and key terms. Use aliases for synonyms and adjust the similarity thresholds in `configs/content.yaml` after trying real answers.
+- The authenticity verdict is a research estimate, not proof of misconduct. Check the input-quality warning and per-window evidence.
 
 ---
 
@@ -500,7 +548,7 @@ make test CONTAINER=diploma-jupyter-rocm
 make lint CONTAINER=diploma-jupyter-rocm
 ```
 
-The suite covers metrics and splits, feature extraction, preprocessing, manifest audits, the analysis pipeline, report rendering, the dashboard handlers, ONNX inference and the model registry.
+The suite covers metrics and splits, feature extraction, preprocessing, manifest audits, the analysis pipeline, content assessment, report rendering, the dashboard handlers, ONNX inference and the model registry. Current suite: 96 tests, passing in the CPU and ROCm images.
 
 ---
 
@@ -564,7 +612,7 @@ Use the token from `make url`, or set `JUPYTER_TOKEN` in `.env`.
 Run `make up` (CPU) or `make up-rocm` (GPU) first.
 
 **The dashboard is slow on the first analysis**
-The first request downloads Whisper `small.en` (about 500 MB) and, if the joblib detector is used, WavLM (about 360 MB). Wait once; later requests reuse the cache.
+The first request downloads Whisper `small.en` (about 500 MB), and if the joblib detector is used, WavLM (about 360 MB). The first content assessment downloads MiniLM-L6 (about 80 MB). Wait once; later requests reuse the cache.
 
 **The dashboard cannot download models**
 The first run needs internet access to Hugging Face. If the machine is offline, download the models elsewhere and mount `~/.cache/huggingface`, or use the self-contained ONNX graph.
@@ -580,7 +628,16 @@ make train-final-wavlm SLICE=data/manifests/segments_corpus_matched.csv
 The importer accepts self-contained ONNX detectors only, with input `input_values`, output `score`, and a metadata JSON containing `feature`, `threshold`, `scale` and `sample_rate`. Use the Model tab's exported zip as the reference format.
 
 **Model import warns about missing smoke clips**
-The validation uses two short clips under `data/dashboard/`. They are not committed because they contain student audio. The model can still be imported; the warning only means the human/clone smoke check was skipped. If you want the check, create `data/dashboard/smoke_human.wav` and `smoke_clone.wav` from your local corpus.
+The validator uses two short clips under `data/dashboard/`. They are not committed because they contain student audio. If both are missing, validation falls back to a synthetic tone and the warning is informational; the model can still be imported. Create `smoke_human.wav` and `smoke_clone.wav` for a human/clone smoke check.
+
+**Content assessment says "No model answer supplied"**
+Fill the instructor model answer in the Response tab, or add a preset to `configs/content.yaml`. An empty model answer skips content and renormalizes the remaining score weights.
+
+**Key terms are reported as missing**
+Key terms are matched as normalized phrases. Add spelling variants as aliases with `|`, for example `synthetic speech|cloned speech|AI-generated speech`.
+
+**The fluency row says "gated; rubric used"**
+The fluency classifier was not confident enough, so the rule-based fluency score is used instead. Adjust `model_gate` in `configs/rubric.yaml` if the gate is too strict.
 
 **The PDF looks plain**
 That is intentional: the report is designed to be readable and printable, not decorative.
@@ -588,7 +645,7 @@ That is intentional: the report is designed to be readable and printable, not de
 ### Dataset and pipeline
 
 **`DATASET/` is missing**
-Place the raw corpus at `./DATASET`, or set `DIPLOMA_DATA_DIR` to its location. The folder is read-only from the pipeline's point of view.
+Place the raw corpus at `./DATASET` with `AUDIO1/` and `AUDIO2/` subfolders, or set `DIPLOMA_DATA_DIR` to the folder that contains both. The folder is read-only from the pipeline's point of view.
 
 **`FileNotFoundError` in a later stage**
 Run the stages in order: inventory, qa, manifest, preprocess, transcribe, noise-bank, then the synthetic/slice stages. Later stages read manifests produced by earlier ones.
@@ -681,6 +738,7 @@ The source code is provided for the diploma project. Third-party data and models
 - XTTS-v2 / Coqui: non-commercial CPML.
 - WavLM: MIT.
 - Whisper: MIT.
+- all-MiniLM-L6-v2: Apache 2.0.
 - Piper voices: check the individual voice licenses.
 
 Student recordings are not redistributed.

@@ -334,6 +334,24 @@ def validate_model(
 
             dashboard = load_settings().data_dir / "dashboard"
             smoke_paths = [dashboard / "smoke_human.wav", dashboard / "smoke_clone.wav"]
+            if not any(path.exists() for path in smoke_paths):
+                import tempfile
+
+                import numpy as np
+                import soundfile as sf
+
+                tone = Path(tempfile.mkdtemp(prefix="smoke-")) / "tone.wav"
+                sample_rate = 16000
+                time = np.arange(sample_rate * 2) / sample_rate
+                sf.write(
+                    str(tone),
+                    (0.2 * np.sin(2 * np.pi * 220 * time)).astype(np.float32),
+                    sample_rate,
+                )
+                smoke_paths = [tone]
+                warnings.append(
+                    "smoke clips unavailable; used a synthetic tone for a structural check"
+                )
         for index, path in enumerate(smoke_paths):
             if not path.exists():
                 warnings.append(f"smoke clip missing: {path.name}")

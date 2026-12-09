@@ -38,6 +38,7 @@ from src.config import load_settings
 from src.speakers import SpeakerRegistry, load_registry
 
 _TAKE_RE = re.compile(r"^(?P<base>.+?)[_\-](?P<take>\d{1,2})$")
+_PAREN_TAKE_RE = re.compile(r"^(?P<base>.+?)\s*\((?P<take>\d{1,2})\)$")
 _UNPARSED_RE = re.compile(r"^img[_-]?\d+", re.IGNORECASE)
 
 
@@ -64,13 +65,15 @@ def slugify(text: str) -> str:
 
 
 def parse_speaker(stem: str) -> tuple[str, int | None]:
-    """Split ``Surname_Name[-_]take`` into ``(speaker_key, take)``."""
+    """Split ``Surname_Name[-_take]`` or ``Surname_Name (take)`` into parts."""
     stem = re.sub(r"\.(mov|mp4|m4a)$", "", stem, flags=re.IGNORECASE).strip()
-    match = _TAKE_RE.match(stem)
-    if match:
+    for pattern in (_TAKE_RE, _PAREN_TAKE_RE):
+        match = pattern.match(stem)
+        if not match:
+            continue
         take = int(match.group("take"))
         if 1 <= take <= 20:
-            return match.group("base"), take
+            return match.group("base").strip(), take
     return stem, None
 
 

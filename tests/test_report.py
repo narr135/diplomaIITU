@@ -44,12 +44,28 @@ def _analysis() -> dict[str, object]:
         },
         "quality": {"ok": True, "reasons": [], "clipping_ratio": 0.0},
     }
-    evaluation = evaluate(acoustic, speech)
+    content = {
+        "available": True,
+        "score": 82.0,
+        "semantic_score": 80.0,
+        "coverage": 0.75,
+        "relevance": 0.9,
+        "semantic_similarity": 0.6,
+        "key_terms": {
+            "found": ["answer"],
+            "missing": ["detail"],
+            "count": 2,
+            "coverage": 0.5,
+        },
+        "recommendations": [],
+    }
+    evaluation = evaluate(acoustic, speech, content=content)
     return {
         "duration_s": 6.0,
         "acoustic": acoustic,
         "speech": speech,
         "asr": {"language": "en", "text": "um i think the answer is clear", "n_words": 7},
+        "content": content,
         "evaluation": evaluation,
     }
 
@@ -63,6 +79,8 @@ def test_build_and_render_html(tmp_path: Path) -> None:
     assert "Speaking Feedback Report" in html
     assert "data:image/png;base64," in html
     assert "Recommendations" in html
+    assert "Content" in html
+    assert "Missing key terms" in html
     assert "um" in html.lower()
 
 

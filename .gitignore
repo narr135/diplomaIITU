@@ -23,6 +23,7 @@ reports/*
 !reports/summary.csv
 !reports/audit_corpus_*.json
 !reports/slice_audit.json
+!reports/batch_breakdown.csv
 
 # Python
 .venv/
@@ -42,3 +43,9 @@ __pycache__/
 *.ckpt
 *.safetensors
 .cache/
+
+# Misc
+*.doc
+*.docx
+*.ppt
+*.pptx

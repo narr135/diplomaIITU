@@ -51,7 +51,7 @@ RUN_FLAGS := \
 	-w /workspace \
 	--shm-size=8g
 
-.PHONY: help build build-rocm prepare up up-rocm down logs shell url inventory qa manifest preprocess transcribe transcripts-summary piper piper-matched xtts noise-bank corpus-xtts slice slice-corpus slice-corpus-clean audit features features-wavlm eval eval-wavlm train-final train-final-wavlm export-onnx fluency-data fluency-train corpus-eval clean-ablation summary dashboard predict test lint fmt clean clean-images
+.PHONY: help build build-rocm prepare up up-rocm down logs shell url inventory qa manifest preprocess transcribe transcripts-summary piper piper-matched xtts noise-bank corpus-xtts slice slice-corpus slice-corpus-clean audit features features-wavlm eval eval-wavlm train-final train-final-wavlm export-onnx fluency-data fluency-train corpus-eval clean-ablation summary batch-summary dashboard predict test lint fmt clean clean-images
 
 help: ## Show this help
 	@awk 'BEGIN {FS = ":.*##"; printf "\nUsage: make <target>\n\n"} \
@@ -170,6 +170,9 @@ eval-wavlm: ## Linear head on WavLM embeddings, speaker_cv + LOGO
 
 summary: ## Aggregate all evaluation reports into reports/summary.csv
 	docker exec $(CONTAINER) python3 -m scripts.summarize_evaluations
+
+batch-summary: ## Per-batch (AUDIO1/AUDIO2) EER breakdown
+	docker exec $(CONTAINER) python3 -m scripts.summarize_batches
 
 train-final: ## Fit + save the SVM/eGeMAPS detector bundle for the dashboard
 	docker exec $(CONTAINER) python3 -m scripts.train_final --manifest $(SLICE) --features $(EGEMAPS_FEATURES) --model svm --feature egemaps

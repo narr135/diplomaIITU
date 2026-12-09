@@ -37,6 +37,23 @@ class _Asr:
         return iter([_Segment()]), _Info()
 
 
+class _Fluency:
+    def __init__(self, probability: float) -> None:
+        self.probability = probability
+
+    def predict_analysis(self, acoustic, speech, duration):
+        return {
+            "level": "high",
+            "probability": self.probability,
+            "probabilities": {"high": self.probability},
+        }
+
+
+class _Encoder:
+    def encode(self, texts):
+        return np.ones((len(texts), 2), dtype=np.float32) / np.sqrt(2.0)
+
+
 def _tone(path: Path) -> Path:
     sample_rate = 16000
     t = np.arange(sample_rate * 3) / sample_rate
@@ -56,3 +73,29 @@ def test_analyze_response_produces_report(tmp_path: Path) -> None:
     assert 0.0 <= float(result["evaluation"]["overall"]) <= 100.0
     assert result["evaluation"]["recommendations"]
     assert result["speech"]["highlighted"]
+
+
+def test_low_confidence_fluency_falls_back_to_rubric(tmp_path: Path) -> None:
+    audio = _tone(tmp_path / "response.wav")
+
+    result = analyze_response(audio, _Asr(), fluency_model=_Fluency(0.1))
+
+    assert result["fluency_gated"] is True
+    assert result["evaluation"]["fluency_gated"] is True
+
+
+def test_content_is_included_when_model_answer_is_given(tmp_path: Path) -> None:
+    audio = _tone(tmp_path / "response.wav")
+
+    result = analyze_response(
+        audio,
+        _Asr(),
+        model_answer="Hello there.",
+        key_terms="hello",
+        text_encoder=_Encoder(),
+    )
+
+    assert result["content"]["available"] is True
+    assert result["content"]["key_terms"]["found"] == ["hello"]
+    assert result["evaluation"]["scores"]["content"] is not None
+    assert result["evaluation"]["content_available"] is True

@@ -19,10 +19,14 @@ from src.config import load_settings
         ("Zoldasbaj_Karina_3.MOV", ("Zoldasbaj_Karina", 3)),
         ("Tolendi_Erkebulan-2.MOV", ("Tolendi_Erkebulan", 2)),
         ("Ivanov_Ivan", ("Ivanov_Ivan", None)),
+        # parenthesised takes used by the new batch
+        ("Akmyrza Merey (1)", ("Akmyrza Merey", 1)),
+        ("Akmyrza Merey (2)", ("Akmyrza Merey", 2)),
         # 4-digit camera ids must not be treated as a take number
         ("IMG_7506.MOV", ("IMG_7506", None)),
         # take numbers above 20 are not stripped
         ("Ivanov_Ivan_21", ("Ivanov_Ivan_21", None)),
+        ("Ivanov_Ivan (21)", ("Ivanov_Ivan (21)", None)),
     ],
 )
 def test_parse_speaker(stem: str, expected: tuple[str, int | None]) -> None:

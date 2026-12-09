@@ -1,0 +1,32 @@
+# Content assessment against an instructor model answer.
+#
+# The dashboard exposes these fields directly. Add optional presets under
+# `tasks` if several questions are reused; each task fills the dropdown.
+
+embedding_model: sentence-transformers/all-MiniLM-L6-v2
+
+# Content score = semantic_weight * semantic_score + key_term_weight * key_term_score.
+semantic_weight: 0.7
+key_term_weight: 0.3
+
+# Semantic score blends how much of the model answer is covered with how much
+# of the response stays on topic.
+coverage_weight: 0.7
+relevance_weight: 0.3
+
+# Cosine similarity mapped to 0-100. Values below `similarity_low` score 0,
+# values above `similarity_high` score 100. Adjust after trying real answers.
+similarity_low: 0.20
+similarity_high: 0.70
+
+# Long unpunctuated transcripts are split into word windows of this size.
+max_words_per_unit: 80
+
+# Optional presets. `key_terms` entries may use `term|alias` for synonyms.
+tasks: []
+#  - id: presentation_1
+#    question: "Describe the main idea of your project."
+#    model_answer: "The project detects synthetic speech and gives speaking feedback."
+#    key_terms:
+#      - "synthetic speech|cloned speech|AI-generated speech"
+#      - "speaking feedback"

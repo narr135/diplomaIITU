@@ -106,6 +106,23 @@ class _ReportPDF:
         ]
         self._table(["Metric", "Value"], rows, [90, 60])
 
+        content = self.report.get("content")
+        if content and content.get("available"):
+            self._heading("Content")
+            terms = content.get("key_terms", {})
+            content_rows = [
+                ["Content score", f"{float(content.get('score', 0)):.0f} / 100"],
+                ["Semantic score", f"{float(content.get('semantic_score', 0)):.0f} / 100"],
+                ["Model-answer coverage", f"{float(content.get('coverage', 0)) * 100:.0f}%"],
+                ["Response relevance", f"{float(content.get('relevance', 0)) * 100:.0f}%"],
+                ["Whole-answer cosine", f"{float(content.get('semantic_similarity', 0)):.2f}"],
+                ["Key terms found", f"{len(terms.get('found', []))} / {int(terms.get('count', 0))}"],
+            ]
+            self._table(["Metric", "Value"], content_rows, [90, 60])
+            missing = terms.get("missing", [])
+            if missing:
+                self._body("Missing key terms: " + ", ".join(str(term) for term in missing))
+
         transcript = speech.get("highlighted") or speech.get("transcript")
         if transcript:
             self._heading("Transcript")

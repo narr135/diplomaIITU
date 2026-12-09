@@ -42,6 +42,21 @@ def _window_spans(values: np.ndarray) -> list[tuple[float, float]]:
     ]
 
 
+def _probability(
+    score: float,
+    threshold: float,
+    scale: float,
+    calibration: dict[str, float] | None,
+) -> float:
+    from scipy.special import expit
+
+    if calibration:
+        return float(
+            expit(float(calibration["a"]) * score + float(calibration["b"]))
+        )
+    return float(expit((score - threshold) / max(scale, 1e-6)))
+
+
 def _predict(
     samples: np.ndarray,
     sample_rate: int,
@@ -50,9 +65,8 @@ def _predict(
     scale: float,
     feature: str,
     score_chunk,
+    calibration: dict[str, float] | None = None,
 ) -> dict[str, object]:
-    from scipy.special import expit
-
     from src.analysis.acoustic import input_quality
     from src.preprocess.normalize import resample_audio
 
@@ -70,7 +84,7 @@ def _predict(
         if chunk.size < minimum:
             continue
         score = float(score_chunk(chunk))
-        probability = float(expit((score - threshold) / max(scale, 1e-6)))
+        probability = _probability(score, threshold, scale, calibration)
         scores.append(score)
         rows.append(
             {
@@ -95,7 +109,7 @@ def _predict(
         }
 
     mean_score = float(np.mean(scores))
-    mean_probability = float(expit((mean_score - threshold) / max(scale, 1e-6)))
+    mean_probability = _probability(mean_score, threshold, scale, calibration)
     return {
         "probability": round(mean_probability, 4),
         "decision": "spoof" if mean_score >= threshold else "bonafide",
@@ -115,6 +129,7 @@ class SpoofPredictor:
     threshold: float
     scale: float = 1.0
     model_name: str | None = None
+    calibration: dict[str, float] | None = None
     metadata: dict[str, object] = field(default_factory=dict)
     _wavlm_cache: object | None = field(default=None, init=False, repr=False)
 
@@ -147,6 +162,7 @@ class SpoofPredictor:
             scale=self.scale,
             feature=self.feature,
             score_chunk=self._score_chunk,
+            calibration=self.calibration,
         )
 
 
@@ -157,6 +173,7 @@ class OnnxSpoofPredictor:
     threshold: float
     scale: float = 1.0
     feature: str = "wavlm-onnx"
+    calibration: dict[str, float] | None = None
     metadata: dict[str, object] = field(default_factory=dict)
 
     def _score_chunk(self, chunk: np.ndarray) -> float:
@@ -174,6 +191,7 @@ class OnnxSpoofPredictor:
             scale=self.scale,
             feature=self.feature,
             score_chunk=self._score_chunk,
+            calibration=self.calibration,
         )
 
 
@@ -189,6 +207,7 @@ def save_predictor(path: Path, predictor: SpoofPredictor) -> Path:
             "threshold": predictor.threshold,
             "scale": predictor.scale,
             "model_name": predictor.model_name,
+            "calibration": predictor.calibration,
             "metadata": predictor.metadata,
         },
         path,
@@ -211,6 +230,7 @@ def load_onnx_predictor(onnx_path: Path, metadata_path: Path) -> OnnxSpoofPredic
         threshold=float(metadata["threshold"]),
         scale=float(metadata.get("scale", 1.0)),
         feature=str(metadata.get("feature", "wavlm-onnx")),
+        calibration=metadata.get("calibration"),
         metadata=metadata,
     )
 
@@ -234,6 +254,7 @@ def load_predictor(path: Path) -> SpoofPredictor | OnnxSpoofPredictor:
         threshold=float(payload["threshold"]),
         scale=float(payload.get("scale", 1.0)),
         model_name=payload.get("model_name"),
+        calibration=payload.get("calibration"),
         metadata=payload.get("metadata", {}),
     )
 

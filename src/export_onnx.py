@@ -160,6 +160,7 @@ def export_bundle(
         "sample_rate": SAMPLE_RATE,
         "threshold": float(payload["threshold"]),
         "scale": float(payload.get("scale", 1.0)),
+        "calibration": payload.get("calibration"),
         "n_segments": payload.get("metadata", {}).get("n_segments"),
         "opset": OPSET,
         "bytes": int(output_path.stat().st_size),
