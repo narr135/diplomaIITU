@@ -8,6 +8,7 @@ inference see the same inputs.
 
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -89,6 +90,43 @@ def level_from_score(score: float) -> str:
 
 
 @dataclass
+class NumpyFluencyModel:
+    """Scikit-learn-free fluency model loaded from a small JSON bundle."""
+
+    feature_names: list[str]
+    classes: list[str]
+    mean: np.ndarray
+    scale: np.ndarray
+    coef: np.ndarray
+    intercept: np.ndarray
+    metadata: dict[str, object] = field(default_factory=dict)
+
+    def predict_features(self, features: dict[str, float]) -> dict[str, object]:
+        row = np.asarray(
+            [features.get(name, 0.0) for name in self.feature_names], dtype=np.float64
+        )
+        scaled = (row - self.mean) / np.maximum(self.scale, 1e-9)
+        logits = scaled @ self.coef.T + self.intercept
+        logits = logits - logits.max()
+        probabilities = np.exp(logits)
+        probabilities /= probabilities.sum()
+        best = int(np.argmax(probabilities))
+        return {
+            "level": self.classes[best],
+            "probability": round(float(probabilities[best]), 3),
+            "probabilities": {
+                name: round(float(probabilities[index]), 3)
+                for index, name in enumerate(self.classes)
+            },
+        }
+
+    def predict_analysis(
+        self, acoustic: dict[str, object], speech: dict[str, object], duration_s: float
+    ) -> dict[str, object]:
+        return self.predict_features(features_from_analysis(acoustic, speech, duration_s))
+
+
+@dataclass
 class FluencyModel:
     pipeline: object
     feature_names: list[str] = field(default_factory=lambda: list(FEATURE_NAMES))
@@ -134,7 +172,20 @@ def save_model(path: Path | str, model: FluencyModel) -> Path:
     return path
 
 
-def load_model(path: Path | str) -> FluencyModel:
+def load_model(path: Path | str) -> FluencyModel | NumpyFluencyModel:
+    path = Path(path)
+    if path.suffix == ".json":
+        payload = json.loads(path.read_text(encoding="utf-8"))
+        return NumpyFluencyModel(
+            feature_names=list(payload["feature_names"]),
+            classes=[str(value) for value in payload["classes"]],
+            mean=np.asarray(payload["mean"], dtype=np.float64),
+            scale=np.asarray(payload["scale"], dtype=np.float64),
+            coef=np.asarray(payload["coef"], dtype=np.float64),
+            intercept=np.asarray(payload["intercept"], dtype=np.float64),
+            metadata=payload.get("metadata", {}),
+        )
+
     import joblib
 
     payload = joblib.load(path)
@@ -146,15 +197,38 @@ def load_model(path: Path | str) -> FluencyModel:
     )
 
 
+def save_numpy_model(path: Path | str, model: FluencyModel) -> Path | None:
+    pipeline = model.pipeline
+    scaler = pipeline.named_steps.get("standardscaler")  # type: ignore[attr-defined]
+    classifier = pipeline.named_steps.get("logisticregression")  # type: ignore[attr-defined]
+    if scaler is None or classifier is None:
+        return None
+    payload = {
+        "feature_names": model.feature_names,
+        "classes": [str(value) for value in classifier.classes_],
+        "mean": [float(value) for value in scaler.mean_],
+        "scale": [float(value) for value in scaler.scale_],
+        "coef": np.asarray(classifier.coef_, dtype=float).tolist(),
+        "intercept": [float(value) for value in classifier.intercept_],
+        "metadata": model.metadata,
+    }
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(payload, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    return path
+
+
 __all__ = [
     "FEATURE_NAMES",
     "FLUENCY_BINS",
     "LEVELS",
     "FluencyModel",
+    "NumpyFluencyModel",
     "features_from_acoustic",
     "features_from_analysis",
     "level_from_score",
     "load_model",
     "save_model",
+    "save_numpy_model",
     "vector",
 ]

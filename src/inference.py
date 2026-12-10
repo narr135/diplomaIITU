@@ -11,6 +11,7 @@ Both return the same result dictionary, so the UI does not care which one runs.
 
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -221,9 +222,17 @@ def load_onnx_predictor(onnx_path: Path, metadata_path: Path) -> OnnxSpoofPredic
     import onnxruntime as ort
 
     metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
-    session = ort.InferenceSession(
-        str(onnx_path), providers=["CPUExecutionProvider"]
-    )
+    requested = ["CPUExecutionProvider"]
+    if os.environ.get("DIPLOMA_DEVICE") == "cuda":
+        requested = ["CUDAExecutionProvider", "CPUExecutionProvider"]
+    available = set(ort.get_available_providers())
+    providers = [name for name in requested if name in available] or ["CPUExecutionProvider"]
+    try:
+        session = ort.InferenceSession(str(onnx_path), providers=providers)
+    except Exception:
+        session = ort.InferenceSession(
+            str(onnx_path), providers=["CPUExecutionProvider"]
+        )
     return OnnxSpoofPredictor(
         session=session,
         input_name=session.get_inputs()[0].name,

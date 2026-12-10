@@ -31,6 +31,24 @@ ASR_BEAM ?= 1
 ASR_THREADS ?= 0
 TORCH_THREADS ?= 0
 
+# Production dashboard images (no Jupyter, no training tools).
+PROD_CPU_IMAGE ?= diploma-prod:cpu
+PROD_CUDA_IMAGE ?= diploma-prod:cuda
+PROD_ROCM_IMAGE ?= diploma-prod:rocm
+PROD_PORT ?= 7860
+PROD_MODELS ?= $(PROJECT_DIR)/models
+CUDA_BASE ?= nvidia/cuda:12.4.1-cudnn-runtime-ubuntu22.04
+ROCM_PROD_BASE ?= rocm/dev-ubuntu-24.04
+
+PROD_COMMON := -d --rm \
+	-p $(PROD_PORT):7860 \
+	-v $(PROD_MODELS):/workspace/models \
+	-v $(HF_CACHE):/home/dev/.cache/huggingface \
+	-e DIPLOMA_ROOT=/workspace \
+	-e DIPLOMA_ASR_MODEL=$(ASR_MODEL) \
+	-e DIPLOMA_ASR_BEAM=$(ASR_BEAM) \
+	-e DIPLOMA_ASR_THREADS=$(ASR_THREADS)
+
 # Synthetic manifests that exist on disk (slice A: piper, slice B: clean clones).
 SYNTHETIC_MANIFESTS := $(wildcard data/manifests/segments_piper.csv) $(wildcard data/manifests/segments_xtts_clean.csv)
 
@@ -58,14 +76,14 @@ RUN_FLAGS := \
 	-w /workspace \
 	--shm-size=8g
 
-.PHONY: help build build-rocm prepare up up-rocm down logs shell url inventory qa manifest preprocess transcribe transcripts-summary piper piper-matched xtts noise-bank corpus-xtts slice slice-corpus slice-corpus-clean audit features features-wavlm eval eval-wavlm train-final train-final-wavlm export-onnx fluency-data fluency-train corpus-eval clean-ablation summary batch-summary dashboard dashboard-fast predict checkpoints test lint fmt clean clean-images
+.PHONY: help build build-rocm build-prod-cpu build-prod-cuda build-prod-rocm prepare up up-rocm prod-cpu prod-cuda prod-rocm prod-down prod-logs down logs shell url inventory qa manifest preprocess transcribe transcripts-summary piper piper-matched xtts noise-bank corpus-xtts slice slice-corpus slice-corpus-clean audit features features-wavlm eval eval-wavlm train-final train-final-wavlm export-onnx export-content-onnx export-fluency-json fluency-data fluency-train corpus-eval clean-ablation summary batch-summary dashboard dashboard-fast predict checkpoints test lint fmt clean clean-images
 
 help: ## Show this help
 	@awk 'BEGIN {FS = ":.*##"; printf "\nUsage: make <target>\n\n"} \
 	  /^[a-zA-Z0-9_-]+:.*##/ {printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
 	@printf "\nJupyterLab: http://localhost:%s/lab?token=%s\n\n" "$(JUPYTER_PORT)" "$(JUPYTER_TOKEN)"
 
-build: ## Build the CPU dev image
+build: ## Build the CPU dev image (Jupyter + full toolchain)
 	docker build -f Dockerfile -t $(IMAGE) \
 		--build-arg BASE_IMAGE=$(CPU_BASE) \
 		--build-arg UID=$(HOST_UID) \
@@ -74,7 +92,7 @@ build: ## Build the CPU dev image
 		--build-arg INSTALL_TTS=$(INSTALL_TTS) \
 		.
 
-build-rocm: ## Build the ROCm/GPU dev image (large base image)
+build-rocm: ## Build the ROCm dev image (Jupyter + full toolchain)
 	docker build -f Dockerfile -t $(ROCM_IMAGE) \
 		--build-arg BASE_IMAGE=$(ROCM_BASE) \
 		--build-arg UID=$(HOST_UID) \
@@ -82,6 +100,51 @@ build-rocm: ## Build the ROCm/GPU dev image (large base image)
 		--build-arg INSTALL_TORCH=0 \
 		--build-arg INSTALL_TTS=$(INSTALL_TTS) \
 		.
+
+build-prod-cpu: ## Build the lean CPU production dashboard image
+	docker build -f Dockerfile.prod -t $(PROD_CPU_IMAGE) \
+		--build-arg BASE_IMAGE=$(CPU_BASE) \
+		--build-arg UID=$(HOST_UID) \
+		--build-arg GID=$(HOST_GID) \
+		--build-arg ORT_PACKAGE=onnxruntime \
+		.
+
+build-prod-cuda: ## Build the lean CUDA 12.4 production dashboard image
+	docker build -f Dockerfile.prod -t $(PROD_CUDA_IMAGE) \
+		--build-arg BASE_IMAGE=$(CUDA_BASE) \
+		--build-arg UID=$(HOST_UID) \
+		--build-arg GID=$(HOST_GID) \
+		--build-arg ORT_PACKAGE=onnxruntime-gpu \
+		.
+
+build-prod-rocm: ## Build the lean ROCm production dashboard image
+	docker build -f Dockerfile.prod -t $(PROD_ROCM_IMAGE) \
+		--build-arg BASE_IMAGE=$(ROCM_PROD_BASE) \
+		--build-arg UID=$(HOST_UID) \
+		--build-arg GID=$(HOST_GID) \
+		--build-arg ORT_PACKAGE=onnxruntime \
+		.
+
+prod-cpu: prepare ## Run the CPU production dashboard on http://localhost:$(PROD_PORT)
+	@docker rm -f diploma-prod-cpu >/dev/null 2>&1 || true
+	docker run $(PROD_COMMON) --name diploma-prod-cpu -e DIPLOMA_DEVICE=cpu $(PROD_CPU_IMAGE)
+	@echo "dashboard: http://localhost:$(PROD_PORT)"
+
+prod-cuda: prepare ## Run the CUDA production dashboard (requires NVIDIA toolkit)
+	@docker rm -f diploma-prod-cuda >/dev/null 2>&1 || true
+	docker run $(PROD_COMMON) --name diploma-prod-cuda --gpus all -e DIPLOMA_DEVICE=cuda $(PROD_CUDA_IMAGE)
+	@echo "dashboard: http://localhost:$(PROD_PORT)"
+
+prod-rocm: prepare ## Run the ROCm production dashboard (CPU inference)
+	@docker rm -f diploma-prod-rocm >/dev/null 2>&1 || true
+	docker run $(PROD_COMMON) --name diploma-prod-rocm $(GPU_FLAGS) -e DIPLOMA_DEVICE=cpu $(PROD_ROCM_IMAGE)
+	@echo "dashboard: http://localhost:$(PROD_PORT)"
+
+prod-down: ## Stop and remove all production dashboard containers
+	@docker rm -f diploma-prod-cpu diploma-prod-cuda diploma-prod-rocm >/dev/null 2>&1 || true
+
+prod-logs: ## Follow production dashboard logs (PROD_CONTAINER=...)
+	docker logs -f $(or $(PROD_CONTAINER),diploma-prod-cpu)
 
 prepare:
 	@mkdir -p "$(HF_CACHE)"
@@ -190,6 +253,12 @@ train-final-wavlm: ## Fit + save the WavLM/linear detector bundle for the dashbo
 export-onnx: ## Export the final detector bundle to ONNX and verify parity
 	docker exec $(CONTAINER) python3 -m scripts.export_onnx
 
+export-content-onnx: ## Export MiniLM + tokenizer for lean production
+	docker exec $(CONTAINER) python3 -m scripts.export_content_onnx
+
+export-fluency-json: ## Export the fluency head to a scikit-learn-free JSON bundle
+	docker exec $(CONTAINER) python3 -m scripts.export_fluency_json
+
 fluency-data: ## Build Speechocean762 fluency features
 	docker exec $(CONTAINER) python3 -m scripts.build_fluency_dataset --workers 8
 
@@ -228,9 +297,9 @@ lint: ## Ruff check
 fmt: ## Format with black
 	docker exec $(CONTAINER) black src scripts tests
 
-clean: down ## Stop containers and remove generated caches
+clean: down prod-down ## Stop containers and remove generated caches
 	@rm -rf .pytest_cache .ruff_cache .mypy_cache
 	@find . -type d -name __pycache__ -not -path './DATASET/*' -prune -exec rm -rf {} + 2>/dev/null || true
 
-clean-images: ## Remove the built images
-	@docker rmi -f $(IMAGE) $(ROCM_IMAGE) >/dev/null 2>&1 || true
+clean-images: ## Remove the built images (dev + production)
+	@docker rmi -f $(IMAGE) $(ROCM_IMAGE) $(PROD_CPU_IMAGE) $(PROD_CUDA_IMAGE) $(PROD_ROCM_IMAGE) >/dev/null 2>&1 || true

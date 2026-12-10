@@ -17,6 +17,7 @@ data/_*
 models/*
 !models/.gitkeep
 !models/*.joblib
+!models/fluency_bundle.json
 
 # Reports: keep the headline summary and audits, exclude large eval outputs
 reports/*
@@ -49,3 +50,6 @@ __pycache__/
 *.doc*
 *.ppt*
 screenshots/
+# Keep documentation guides under version control, but not article drafts.
+docs/*
+!docs/*.md

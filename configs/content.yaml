@@ -4,6 +4,7 @@
 # `tasks` if several questions are reused; each task fills the dropdown.
 
 embedding_model: sentence-transformers/all-MiniLM-L6-v2
+onnx_dir: models/minilm
 
 # Content score = semantic_weight * semantic_score + key_term_weight * key_term_score.
 semantic_weight: 0.7

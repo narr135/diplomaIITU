@@ -20,7 +20,11 @@ def get_predictor(model_path: str | Path | None = None):
     path = Path(model_path) if model_path else default_model_path(root)
     if not path.exists():
         return None
-    return _load_cached(str(path.resolve()), path.stat().st_mtime_ns)
+    try:
+        return _load_cached(str(path.resolve()), path.stat().st_mtime_ns)
+    except Exception as error:  # noqa: BLE001 - missing runtime dependency/model
+        print(f"[model] could not load detector: {error}", flush=True)
+        return None
 
 
 def predict_authenticity(

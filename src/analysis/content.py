@@ -11,6 +11,7 @@ and stays on topic. Key-term coverage rewards explicit use of required terms.
 
 from __future__ import annotations
 
+import os
 import re
 from dataclasses import dataclass
 from functools import lru_cache
@@ -19,6 +20,7 @@ from pathlib import Path
 import numpy as np
 
 DEFAULT_MODEL = "sentence-transformers/all-MiniLM-L6-v2"
+DEFAULT_ONNX_DIR = Path(__file__).resolve().parents[2] / "models" / "minilm"
 DEFAULT_CONFIG_PATH = Path(__file__).resolve().parents[2] / "configs" / "content.yaml"
 
 DEFAULTS: dict[str, object] = {
@@ -113,15 +115,88 @@ class TextEncoder:
 
 
 @lru_cache(maxsize=1)
-def load_encoder(model_name: str = DEFAULT_MODEL) -> TextEncoder:
+def load_encoder(
+    model_name: str = DEFAULT_MODEL, onnx_dir: str | Path | None = None
+) -> TextEncoder | OnnxTextEncoder:
+    directory = Path(onnx_dir) if onnx_dir else DEFAULT_ONNX_DIR
+    if not directory.is_absolute():
+        directory = Path(__file__).resolve().parents[2] / directory
+    if (directory / "model.onnx").exists() and (directory / "tokenizer.json").exists():
+        try:
+            device = os.environ.get("DIPLOMA_DEVICE", "cpu")
+            return OnnxTextEncoder(directory, device=device)
+        except Exception:
+            pass
+
     from transformers import AutoModel, AutoTokenizer
 
     tokenizer = AutoTokenizer.from_pretrained(model_name)
-    model = AutoModel.from_pretrained(model_name)
+    try:
+        model = AutoModel.from_pretrained(model_name, attn_implementation="eager")
+    except (TypeError, ValueError):
+        model = AutoModel.from_pretrained(model_name)
     model.eval()
     for parameter in model.parameters():
         parameter.requires_grad_(False)
     return TextEncoder(tokenizer=tokenizer, model=model)
+
+
+class OnnxTextEncoder:
+    """Tokenizer + ONNX encoder, used by the lean production image."""
+
+    def __init__(self, directory: Path, device: str = "cpu") -> None:
+        import onnxruntime as ort
+        from tokenizers import Tokenizer
+
+        self.tokenizer = Tokenizer.from_file(str(Path(directory) / "tokenizer.json"))
+        self.tokenizer.enable_truncation(max_length=256)
+        pad_id = self.tokenizer.token_to_id("[PAD]")
+        self.tokenizer.enable_padding(
+            pad_id=pad_id if pad_id is not None else 0, pad_token="[PAD]"
+        )
+        providers = ["CPUExecutionProvider"]
+        if device == "cuda":
+            available = set(ort.get_available_providers())
+            providers = [
+                name
+                for name in ("CUDAExecutionProvider", "CPUExecutionProvider")
+                if name in available
+            ] or ["CPUExecutionProvider"]
+        try:
+            self.session = ort.InferenceSession(
+                str(Path(directory) / "model.onnx"), providers=providers
+            )
+        except Exception:
+            self.session = ort.InferenceSession(
+                str(Path(directory) / "model.onnx"),
+                providers=["CPUExecutionProvider"],
+            )
+        self.input_names = {item.name for item in self.session.get_inputs()}
+
+    def encode(self, texts: list[str]) -> np.ndarray:
+        if not texts:
+            return np.zeros((0, 384), dtype=np.float32)
+        encodings = self.tokenizer.encode_batch(texts)
+        input_ids = np.asarray([encoding.ids for encoding in encodings], dtype=np.int64)
+        attention = np.asarray(
+            [encoding.attention_mask for encoding in encodings], dtype=np.int64
+        )
+        feed: dict[str, np.ndarray] = {
+            "input_ids": input_ids,
+            "attention_mask": attention,
+        }
+        if "token_type_ids" in self.input_names:
+            feed["token_type_ids"] = np.asarray(
+                [getattr(encoding, "type_ids", [0] * len(encoding.ids)) for encoding in encodings],
+                dtype=np.int64,
+            )
+        hidden = np.asarray(self.session.run(None, feed)[0], dtype=np.float32)
+        mask = attention[..., None].astype(np.float32)
+        pooled = (hidden * mask).sum(axis=1) / np.maximum(mask.sum(axis=1), 1.0)
+        pooled = pooled / np.maximum(
+            np.linalg.norm(pooled, axis=1, keepdims=True), 1e-9
+        )
+        return pooled.astype(np.float32)
 
 
 def parse_key_terms(value: str | list[str] | None) -> list[list[str]]:
@@ -208,7 +283,18 @@ def assess_content(
             ],
         }
 
-    text_encoder = encoder or load_encoder(str(settings["embedding_model"]))
+    text_encoder = None
+    try:
+        text_encoder = encoder or load_encoder(
+            str(settings["embedding_model"]), settings.get("onnx_dir")
+        )
+    except Exception as error:  # noqa: BLE001 - surfaced as an unavailable criterion
+        return {
+            "available": False,
+            "reason": f"content encoder unavailable: {error}",
+            "score": None,
+            "recommendations": [],
+        }
     model_embeddings = text_encoder.encode(model_units)
     response_embeddings = text_encoder.encode(response_units)
     similarities = _cosine_matrix(response_embeddings, model_embeddings)

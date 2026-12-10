@@ -49,9 +49,18 @@ def get_asr():
         from src.asr import load_model
 
         model_size = os.environ.get("DIPLOMA_ASR_MODEL", "base.en")
-        _ASR = load_model(model_size, device="cpu", compute_type="int8")
+        device = os.environ.get("DIPLOMA_DEVICE", "cpu")
+        compute = os.environ.get(
+            "DIPLOMA_ASR_COMPUTE", "int8" if device == "cpu" else "float16"
+        )
+        try:
+            _ASR = load_model(model_size, device=device, compute_type=compute)
+        except Exception:
+            device = "cpu"
+            compute = "int8"
+            _ASR = load_model(model_size, device=device, compute_type=compute)
         print(
-            f"[asr] model={model_size} "
+            f"[asr] model={model_size} device={device} compute={compute} "
             f"threads={os.environ.get('DIPLOMA_ASR_THREADS', 'auto')} "
             f"beam={os.environ.get('DIPLOMA_ASR_BEAM', '1')}",
             flush=True,

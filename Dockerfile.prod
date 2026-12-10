@@ -1,0 +1,60 @@
+# syntax=docker/dockerfile:1.7
+#
+# Lean production dashboard image: audio analysis + dashboard + ONNX models.
+# No Jupyter, no training tools, no PyTorch, no scikit-learn.
+#
+#   CPU:   make build-prod-cpu
+#   CUDA:  make build-prod-cuda
+#   ROCm:  make build-prod-rocm
+#
+# Models are mounted at runtime from ./models; the image contains code/configs.
+
+ARG BASE_IMAGE=python:3.12-slim-bookworm
+
+FROM ${BASE_IMAGE}
+
+ARG UID=1000
+ARG GID=1000
+ARG ORT_PACKAGE=onnxruntime
+
+ENV DEBIAN_FRONTEND=noninteractive \
+    PYTHONUNBUFFERED=1 \
+    PYTHONDONTWRITEBYTECODE=1 \
+    PIP_DISABLE_PIP_VERSION_CHECK=1 \
+    PIP_NO_CACHE_DIR=1 \
+    PYTHONPATH=/workspace \
+    HF_HOME=/home/dev/.cache/huggingface \
+    TOKENIZERS_PARALLELISM=false \
+    GRADIO_ANALYTICS_ENABLED=False
+
+COPY docker/install-runtime.sh /tmp/install-runtime.sh
+RUN USER_UID="${UID}" USER_GID="${GID}" bash /tmp/install-runtime.sh \
+    && rm -f /tmp/install-runtime.sh
+
+ENV PATH=/opt/venv/bin:$PATH
+
+COPY requirements/runtime.txt /tmp/runtime.txt
+RUN python3 -m pip install --no-cache-dir --timeout 120 --retries 5 \
+      -r /tmp/runtime.txt \
+    && rm -f /tmp/runtime.txt
+
+# faster-whisper pulls the CPU onnxruntime; remove it before installing the
+# GPU wheel so onnxruntime-gpu is not shadowed.
+RUN if [ "${ORT_PACKAGE}" = "onnxruntime-gpu" ]; then \
+      python3 -m pip uninstall -y onnxruntime || true; \
+    fi \
+    && python3 -m pip install --no-cache-dir --timeout 120 --retries 5 "${ORT_PACKAGE}"
+
+# Gradio pulls the ruff linter; production does not need it.
+RUN python3 -m pip uninstall -y ruff || true
+
+COPY src /workspace/src
+COPY configs /workspace/configs
+
+ENV HOME=/home/dev
+USER ${UID}:${GID}
+WORKDIR /workspace
+
+EXPOSE 7860
+
+CMD ["python3", "-m", "src.dashboard.app"]

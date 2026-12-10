@@ -1,6 +1,9 @@
-"""Fluency feature vector and level prediction."""
+"""Fluency feature vector, model prediction and JSON backend."""
 
 from __future__ import annotations
+
+import json
+from pathlib import Path
 
 import numpy as np
 
@@ -9,6 +12,7 @@ from src.analysis.fluency import (
     FluencyModel,
     features_from_acoustic,
     level_from_score,
+    load_model,
     vector,
 )
 
@@ -53,3 +57,23 @@ def test_model_prediction_uses_class_order() -> None:
     assert result["level"] == "high"
     assert result["probability"] == 0.7
     assert result["probabilities"]["low"] == 0.1
+
+
+def test_numpy_json_backend(tmp_path: Path) -> None:
+    payload = {
+        "feature_names": ["a", "b"],
+        "classes": ["low", "high"],
+        "mean": [0.0, 0.0],
+        "scale": [1.0, 1.0],
+        "coef": [[1.0, 0.0], [0.0, 1.0]],
+        "intercept": [0.0, 0.0],
+        "metadata": {},
+    }
+    path = tmp_path / "fluency.json"
+    path.write_text(json.dumps(payload), encoding="utf-8")
+
+    model = load_model(path)
+    result = model.predict_features({"a": 0.0, "b": 10.0})
+
+    assert result["level"] == "high"
+    assert result["probability"] > 0.99

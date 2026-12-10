@@ -17,8 +17,48 @@ DEFAULT_PITCH_CEILING = 500.0
 DEFAULT_N_MFCC = 40
 DEFAULT_N_FFT = 512
 DEFAULT_HOP = 160
+DEFAULT_N_MELS = 40
 MAX_CONTOUR_POINTS = 1200
 MAX_MFCC_FRAMES = 240
+
+
+def _mel(frequency: np.ndarray | float) -> np.ndarray | float:
+    return 2595.0 * np.log10(1.0 + np.asarray(frequency) / 700.0)
+
+
+def _mel_inverse(value: np.ndarray | float) -> np.ndarray | float:
+    return 700.0 * (10.0 ** (np.asarray(value) / 2595.0) - 1.0)
+
+
+def _mel_filterbank(
+    sample_rate: int,
+    n_fft: int = DEFAULT_N_FFT,
+    n_mels: int = DEFAULT_N_MELS,
+    fmin: float = 20.0,
+    fmax: float | None = None,
+) -> np.ndarray:
+    fmax = fmax or sample_rate / 2.0
+    mels = np.linspace(float(_mel(fmin)), float(_mel(fmax)), n_mels + 2)
+    frequencies = np.asarray(_mel_inverse(mels), dtype=np.float64)
+    bins = np.floor((n_fft + 1) * frequencies / sample_rate).astype(int)
+    bins = np.maximum.accumulate(bins)
+    for index in range(1, bins.size):
+        if bins[index] <= bins[index - 1]:
+            bins[index] = bins[index - 1] + 1
+    bins = np.minimum(bins, n_fft // 2)
+
+    bank = np.zeros((n_mels, n_fft // 2 + 1), dtype=np.float64)
+    for index in range(n_mels):
+        left, center, right = bins[index], bins[index + 1], bins[index + 2]
+        if center <= left:
+            center = left + 1
+        if right <= center:
+            right = center + 1
+        for frequency in range(left, min(center, bank.shape[1])):
+            bank[index, frequency] = (frequency - left) / (center - left)
+        for frequency in range(center, min(right, bank.shape[1])):
+            bank[index, frequency] = (right - frequency) / (right - center)
+    return bank
 
 
 def _sound(samples: np.ndarray, sample_rate: int):
@@ -110,27 +150,33 @@ def energy_analysis(samples: np.ndarray, sample_rate: int) -> dict[str, object]:
 def mfcc_analysis(
     samples: np.ndarray, sample_rate: int, *, include_matrix: bool = True
 ) -> dict[str, object]:
-    import librosa
+    from scipy.fft import dct
 
-    values = np.asarray(samples, dtype=np.float32).reshape(-1)
-    mfcc = librosa.feature.mfcc(
-        y=values,
-        sr=sample_rate,
-        n_mfcc=DEFAULT_N_MFCC,
-        n_fft=DEFAULT_N_FFT,
-        hop_length=DEFAULT_HOP,
-        n_mels=DEFAULT_N_MFCC,
-        fmin=20.0,
-        fmax=sample_rate / 2.0,
+    values = np.asarray(samples, dtype=np.float64).reshape(-1)
+    frame = DEFAULT_N_FFT
+    hop = DEFAULT_HOP
+    if values.size < frame:
+        values = np.pad(values, (0, frame - values.size))
+    count = 1 + (values.size - frame) // hop
+    strides = (values.strides[0] * hop, values.strides[0])
+    frames = np.lib.stride_tricks.as_strided(
+        values, shape=(count, frame), strides=strides
     )
-    matrix = np.asarray(mfcc, dtype=np.float64)
+    windowed = frames * np.hamming(frame)
+    spectrum = np.abs(np.fft.rfft(windowed, n=DEFAULT_N_FFT, axis=1)) ** 2
+    energies = spectrum @ _mel_filterbank(
+        sample_rate, DEFAULT_N_FFT, DEFAULT_N_MELS, fmin=20.0
+    ).T
+    log_energies = np.log(np.maximum(energies, 1e-10))
+    cepstra = dct(log_energies, type=2, norm="ortho", axis=1)[:, :DEFAULT_N_MFCC]
+    matrix = cepstra.T
     if matrix.shape[1] > MAX_MFCC_FRAMES:
         index = np.linspace(0, matrix.shape[1] - 1, MAX_MFCC_FRAMES).astype(int)
         matrix = matrix[:, index]
     result: dict[str, object] = {
-        "mean": [round(float(value), 3) for value in mfcc.mean(axis=1)],
-        "std": [round(float(value), 3) for value in mfcc.std(axis=1)],
-        "n_frames": int(mfcc.shape[1]),
+        "mean": [round(float(value), 3) for value in cepstra.mean(axis=0)],
+        "std": [round(float(value), 3) for value in cepstra.std(axis=0)],
+        "n_frames": int(count),
     }
     if include_matrix:
         result["matrix"] = [[round(float(value), 3) for value in row] for row in matrix.tolist()]

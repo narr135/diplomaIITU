@@ -17,7 +17,13 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from src.analysis.fluency import FEATURE_NAMES, FluencyModel, level_from_score, save_model
+from src.analysis.fluency import (
+    FEATURE_NAMES,
+    FluencyModel,
+    level_from_score,
+    save_model,
+    save_numpy_model,
+)
 from src.config import load_settings
 
 
@@ -112,11 +118,12 @@ def main(argv: list[str] | None = None) -> int:
         pipeline=pipeline, feature_names=list(FEATURE_NAMES), metadata=metadata
     )
     save_model(args.output, model)
-
+    json_path = save_numpy_model(args.output.with_suffix(".json"), model)
     print(
         json.dumps(
             {
                 "output": str(args.output),
+                "json_output": str(json_path) if json_path else None,
                 "selected": best["kind"],
                 "cv_accuracy": round(float(best["accuracy_mean"]), 4),
                 "cv_macro_f1": round(float(best["macro_f1_mean"]), 4),
