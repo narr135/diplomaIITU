@@ -41,6 +41,8 @@ make prod-cpu
 
 Open <http://localhost:7860>. Stop with `make prod-down`.
 
+Optional platform install scripts for Linux, macOS and Windows/WSL 2 are described in [Install and deploy](docs/install.md#optional-install-scripts).
+
 The production images mount `./models` from the host. If you already have the exported models, copy `models/` from the training machine and skip the development step.
 
 ## Documentation
@@ -48,6 +50,7 @@ The production images mount `./models` from the host. If you already have the ex
 | Guide | Contents |
 |---|---|
 | [Install and deploy](docs/install.md) | Requirements, development container, model exports, CPU/CUDA/ROCm production images, ports, shutdown |
+| [Windows / WSL 2](docs/wsl.md) | WSL installation, Docker Engine via `get-docker.sh`, `make`, project location, GPU notes, cleanup |
 | [Using the dashboard](docs/usage.md) | Tabs, score meaning, content assessment, CPU-laptop settings, offline detector CLI |
 | [Data and pipeline](docs/pipeline.md) | What is and is not in git, corpus facts, full step-by-step pipeline |
 | [Command reference](docs/commands.md) | Every supported `make` target and typical run time |

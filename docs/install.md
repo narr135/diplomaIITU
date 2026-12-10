@@ -10,7 +10,7 @@ This guide covers the development container, deployment-model preparation, the t
 
 | Requirement | Notes |
 |---|---|
-| Linux | Tested on this machine; macOS should work with Docker Desktop, Windows via WSL2 is untested |
+| Linux | Tested on this machine; macOS should work with Docker Desktop. Windows uses WSL 2; see [Windows: WSL 2](wsl.md) |
 | Docker | Version 24 or newer; the `docker compose` plugin is not required |
 | Make | The supported entry point for every command |
 | Raw corpus | `DATASET/AUDIO1` and `DATASET/AUDIO2` (or set `DIPLOMA_DATA_DIR`); only for training/evaluation, not needed to run the production dashboard |
@@ -18,6 +18,44 @@ This guide covers the development container, deployment-model preparation, the t
 | ROCm GPU (optional) | For the ROCm development image and the ROCm production image; requires a working ROCm driver |
 
 The production CPU image is enough for the dashboard. The CUDA production image uses the GPU for Whisper/CT2, content embeddings and ONNX Runtime when available, and falls back to CPU. The ROCm production image uses the GPU for the authenticity detector and content embeddings through ONNX Runtime MIGraphX; faster-whisper/CTranslate2 has no ROCm backend, so ASR stays on CPU. The ROCm development image is the training/cloning container.
+
+## Optional: install scripts
+
+The same container builds can be run with the platform scripts in `scripts/install/`. By default they check Docker and `make`, create `.env` if needed, and build the selected images. Pass `--install-deps` (or `-InstallDeps` on Windows) to install missing prerequisites first. Models are still prepared separately.
+
+| Platform | Script | Available containers |
+|---|---|---|
+| Linux | `scripts/install/linux.sh` | `dev-cpu`, `dev-rocm`, `prod-cpu`, `prod-cuda`, `prod-rocm` |
+| macOS | `scripts/install/macos.sh` | `dev-cpu`, `prod-cpu` (no CUDA/ROCm in Linux containers) |
+| Windows / WSL 2 | `scripts/install/windows.ps1` | `dev-cpu`, `prod-cpu`, `prod-cuda` (ROCm needs native Linux) |
+
+```bash
+# Linux: build, install prerequisites first, or only check
+bash scripts/install/linux.sh prod-cpu
+bash scripts/install/linux.sh --install-deps prod-cpu --start
+bash scripts/install/linux.sh --check
+
+# macOS
+bash scripts/install/macos.sh prod-cpu --start
+bash scripts/install/macos.sh --install-deps prod-cpu --start
+
+# Windows PowerShell, from the repository root
+powershell -ExecutionPolicy Bypass -File .\scripts\install\windows.ps1 -Container prod-cpu -Start
+powershell -ExecutionPolicy Bypass -File .\scripts\install\windows.ps1 -InstallDeps -Container prod-cpu
+powershell -ExecutionPolicy Bypass -File .\scripts\install\windows.ps1 -Clone -InstallDeps -Container prod-cpu -Start
+```
+
+On Linux and WSL, `--install-deps` uses apt/dnf/pacman for `make`, `git` and `curl`, then installs Docker Engine with `get-docker.sh` and adds your user to the `docker` group. Docker group changes usually require `wsl --shutdown` or a logout before they apply.
+
+Run the scripts as your normal user, not as root:
+
+- **Linux:** the script calls `sudo` and asks for your user password.
+- **Windows / WSL:** run it from a normal PowerShell window. `-InstallDeps` calls `sudo` *inside WSL*, so it asks for your Linux/WSL password, not Windows UAC. Windows Administrator mode is only needed for the initial `wsl --install`.
+- **macOS:** do not run the script with `sudo`. Xcode Command Line Tools and the Homebrew Docker Desktop cask may ask for admin confirmation themselves.
+
+On macOS, `--install-deps` requests Xcode Command Line Tools and installs Docker Desktop with Homebrew when Homebrew is available; otherwise it prints the download link. You may need to open Docker Desktop once.
+
+`--all` builds every image supported on that platform and can use a lot of disk. `--start` is limited to one container so dashboards do not compete for the same port. Use `--check` to verify prerequisites and GPU availability without building. Models are still prepared separately, as described in Step 2.
 
 ---
 

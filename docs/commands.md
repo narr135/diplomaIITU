@@ -49,3 +49,5 @@ Every supported `make` target. All commands run from the project root.
 | `make lint` / `make fmt` | Ruff / black | seconds |
 
 Any development target that runs `docker exec` accepts `CONTAINER=...`; the default is `diploma-jupyter` (CPU). Production containers start the dashboard directly and do not use `docker exec`.
+
+Platform convenience installers live in `scripts/install/`; see [Install and deploy](install.md#optional-install-scripts).

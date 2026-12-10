@@ -54,7 +54,7 @@ Repository layout, tests, privacy, conventions and licenses.
 │   ├── inference.py           Joblib and ONNX detector backends
 │   ├── runtime.py             Device and ONNX provider selection
 │   └── speakers.py            Canonical speaker registry
-├── scripts/                   Command-line entry points (see below)
+├── scripts/                   Command-line entry points and platform installers
 ├── tests/                     Unit and integration tests
 ├── notebooks/                 Dataset inventory notebook
 ├── models/                    Small joblib/JSON bundles; ONNX and MiniLM exports
