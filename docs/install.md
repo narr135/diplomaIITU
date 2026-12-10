@@ -42,7 +42,6 @@ bash scripts/install/macos.sh --install-deps prod-cpu --start
 # Windows PowerShell, from the repository root
 powershell -ExecutionPolicy Bypass -File .\scripts\install\windows.ps1 -Container prod-cpu -Start
 powershell -ExecutionPolicy Bypass -File .\scripts\install\windows.ps1 -InstallDeps -Container prod-cpu
-powershell -ExecutionPolicy Bypass -File .\scripts\install\windows.ps1 -Clone -InstallDeps -Container prod-cpu -Start
 ```
 
 On Linux and WSL, `--install-deps` uses apt/dnf/pacman for `make`, `git` and `curl`, then installs Docker Engine with `get-docker.sh` and adds your user to the `docker` group. Docker group changes usually require `wsl --shutdown` or a logout before they apply.

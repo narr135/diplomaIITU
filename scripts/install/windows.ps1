@@ -26,18 +26,6 @@ via get-docker.sh. Run this from a normal PowerShell window: the script
 uses sudo inside WSL and asks for the Linux/WSL password, not Windows UAC.
 Administrator PowerShell is only needed for the initial wsl --install.
 
-.PARAMETER Clone
-Clone the repository inside WSL before installing. The default
-destination is $HOME/diploma in the WSL home directory; an existing
-clone is reused.
-
-.PARAMETER RepoUrl
-Git URL used with -Clone. Defaults to the upstream project repository.
-
-.PARAMETER InstallDir
-WSL destination for -Clone. Defaults to $HOME/diploma; use an absolute
-path or a path starting with ~/.
-
 .EXAMPLE
 .\scripts\install\windows.ps1 -Container prod-cpu -Start
 
@@ -46,9 +34,6 @@ path or a path starting with ~/.
 
 .EXAMPLE
 .\scripts\install\windows.ps1 -InstallDeps -Container prod-cpu -Start
-
-.EXAMPLE
-.\scripts\install\windows.ps1 -Clone -InstallDeps -Container prod-cpu -Start
 #>
 [CmdletBinding()]
 param(
@@ -58,10 +43,7 @@ param(
     [switch]$All,
     [switch]$Start,
     [switch]$Check,
-    [switch]$InstallDeps,
-    [switch]$Clone,
-    [string]$RepoUrl = "https://github.com/narr135/diplomaIITU.git",
-    [string]$InstallDir = ""
+    [switch]$InstallDeps
 )
 
 $ErrorActionPreference = "Stop"
@@ -78,13 +60,10 @@ if ($LASTEXITCODE -ne 0) {
 
 if (-not $InstallDeps) {
     $probe = "command -v docker >/dev/null 2>&1 && command -v make >/dev/null 2>&1 && docker info >/dev/null 2>&1"
-    if ($Clone) {
-        $probe = "command -v git >/dev/null 2>&1 && " + $probe
-    }
     & wsl.exe -e bash -lc $probe
     if ($LASTEXITCODE -ne 0) {
         Write-Host ""
-        Write-Host "Docker Engine, make and/or git are not ready inside WSL." -ForegroundColor Yellow
+        Write-Host "Docker Engine and/or make are not ready inside WSL." -ForegroundColor Yellow
         Write-Host "Inside your WSL Ubuntu terminal run:"
         Write-Host "  sudo apt update && sudo apt install -y make git"
         Write-Host "  curl -fsSL https://get.docker.com | sudo sh"
@@ -117,38 +96,16 @@ foreach ($argument in $arguments) {
 }
 $argumentLine = $quoted -join " "
 
-if ($Clone) {
-    if (-not $RepoUrl) {
-        Write-Error "-Clone requires -RepoUrl."
-    }
-    if ($InstallDeps) {
-        $gitProbe = "if ! command -v git >/dev/null 2>&1; then sudo apt-get update && sudo apt-get install -y git; fi"
-        & wsl.exe -e bash -lc $gitProbe
-        if ($LASTEXITCODE -ne 0) {
-            Write-Error "Could not install git inside WSL. Install git and retry. See docs/wsl.md."
-        }
-    }
-    if ($InstallDir) {
-        $dirScript = "'" + $InstallDir.Replace("'", "'\''") + "'"
-    } else {
-        $dirScript = '"$HOME/diploma"'
-    }
-    $repoEscaped = $RepoUrl.Replace("'", "'\''")
-    $cloneCommand = "dir=$dirScript; if [ -d `"`$dir/.git`" ]; then cd `"`$dir`"; else git clone '$repoEscaped' `"`$dir`" && cd `"`$dir`"; fi"
-    $command = "$cloneCommand && DIPLOMA_INSTALL_PLATFORM=wsl bash scripts/install/linux.sh $argumentLine"
-} else {
-    $repo = (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path
-    $wslPath = (& wsl.exe wslpath -a -u $repo).Trim()
-    if ($LASTEXITCODE -ne 0 -or -not $wslPath) {
-        Write-Error "Could not convert the project path for WSL: $repo"
-    }
-
-    if ($wslPath -like "/mnt/*") {
-        Write-Warning "The project is on a Windows drive ($wslPath). Builds and bind mounts are much faster from the WSL filesystem, for example ~/diploma."
-    }
-
-    $command = "cd '$($wslPath.Replace("'", "'\''"))' && DIPLOMA_INSTALL_PLATFORM=wsl bash scripts/install/linux.sh $argumentLine"
+$repo = (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path
+$wslPath = (& wsl.exe wslpath -a -u $repo).Trim()
+if ($LASTEXITCODE -ne 0 -or -not $wslPath) {
+    Write-Error "Could not convert the project path for WSL: $repo"
 }
 
+if ($wslPath -like "/mnt/*") {
+    Write-Warning "The project is on a Windows drive ($wslPath). Builds and bind mounts are much faster from the WSL filesystem, for example ~/diploma."
+}
+
+$command = "cd '$($wslPath.Replace("'", "'\''"))' && DIPLOMA_INSTALL_PLATFORM=wsl bash scripts/install/linux.sh $argumentLine"
 & wsl.exe -e bash -lc $command
 exit $LASTEXITCODE

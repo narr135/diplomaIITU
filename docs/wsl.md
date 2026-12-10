@@ -1,16 +1,16 @@
 # Windows: WSL 2 setup and usage
 
-This guide runs the project inside **WSL 2** on Windows. The supported minimal setup is:
+This guide runs the project inside **WSL 2** on Windows. The flow is:
 
-- WSL 2 with Ubuntu;
-- Docker Engine installed with `get-docker.sh`;
-- `make` from apt.
+1. Install WSL 2 and Ubuntu.
+2. Enable systemd (needed by Docker Engine).
+3. Clone the repository inside WSL.
+4. Install the required software: `make`, Git, Docker Engine.
+5. Build and run the dashboard.
 
-Docker Desktop is **not required**.
+Docker Desktop is **not required**; the supported minimal setup is Docker Engine installed with `get-docker.sh` plus `make` from apt.
 
-If Docker Desktop is already installed, use its WSL integration instead of running `get-docker.sh`; do not install both Docker Desktop and Docker Engine in the same distribution.
-
-The project then runs the same Linux containers as on a native Linux host. Keep the repository inside the WSL filesystem, not on `/mnt/c/...`; bind mounts and file access are much slower on Windows drives.
+Keep the repository in the WSL filesystem, not on `/mnt/c/...`. Bind mounts and file access are much slower on Windows drives.
 
 [Back to README](../README.md) | [Install and deploy](install.md)
 
@@ -64,91 +64,34 @@ Then from PowerShell:
 wsl --shutdown
 ```
 
-Reopen Ubuntu. Verify:
+Reopen Ubuntu and verify:
 
 ```bash
 systemctl is-system-running
 ```
 
-`running` or `degraded` is fine; `offline` means systemd is not active.
+`running` or `degraded` is fine. `offline` means systemd is not active.
 
-## 3. Install base tools
+## 3. Clone the repository into WSL
 
-Inside Ubuntu:
+Inside Ubuntu, install Git if it is missing:
 
 ```bash
 sudo apt update
-sudo apt install -y make git curl ca-certificates
+sudo apt install -y git
 ```
 
-Check:
-
-```bash
-make --version
-git --version
-```
-
-This is the minimum needed for the project. Python, Jupyter, PyTorch and the model toolchain live inside the containers, not in WSL.
-
-## 4. Install Docker Engine
-
-If you plan to use `scripts/install/windows.ps1 -InstallDeps`, it can install `make`, `git`, `curl` and Docker Engine inside WSL for you. Run the script from a **normal PowerShell window**: it uses `sudo` inside WSL, so it asks for your Linux/WSL password, not Windows UAC. Administrator PowerShell is only needed for the initial `wsl --install`. Otherwise, install them manually as follows.
-
-Inside Ubuntu:
-
-```bash
-curl -fsSL https://get.docker.com | sudo sh
-```
-
-Allow your user to run Docker without `sudo`:
-
-```bash
-sudo usermod -aG docker "$USER"
-```
-
-Then close the WSL terminal and reopen it, or shut WSL down from PowerShell:
-
-```powershell
-wsl --shutdown
-```
-
-Reopen Ubuntu and verify:
-
-```bash
-docker run --rm hello-world
-docker info
-```
-
-The `hello-world` container should print a success message. If Docker cannot connect to the daemon, check:
-
-```bash
-sudo systemctl status docker
-```
-
-### Optional memory limit
-
-WSL uses a large share of Windows RAM by default. To cap it, create `C:\Users\<you>\.wslconfig` on Windows:
-
-```ini
-[wsl2]
-memory=12GB
-processors=8
-swap=4GB
-```
-
-Then run `wsl --shutdown` from PowerShell. Use smaller values on a laptop; 8 GB is enough for the CPU production dashboard.
-
-## 5. Get the project into WSL
-
-Clone or copy the repository into the Linux home directory:
+Clone the repository into your Linux home directory:
 
 ```bash
 cd ~
-git clone <repository-url> diploma
+git clone https://github.com/narr135/diplomaIITU.git diploma
 cd diploma
 ```
 
-If the project is currently on a Windows drive, copy it instead of working from `/mnt/c`:
+Replace the URL with your fork if needed. If the repository is private, authenticate with GitHub first or use an SSH URL.
+
+If the project is already on a Windows drive, copy it instead of working from `/mnt/c`:
 
 ```bash
 cp -r /mnt/c/Users/<you>/Desktop/diploma ~/diploma
@@ -168,38 +111,89 @@ sudo apt install -y dos2unix
 find . -type f \( -name '*.sh' -o -name 'Dockerfile*' -o -name 'Makefile' \) -print0 | xargs -0 dos2unix
 ```
 
-## 6. Run the dashboard
+## 4. Install the required software
 
-You can build and start a container with the Windows installer script:
+Run these commands from `~/diploma`.
 
-```powershell
-powershell -ExecutionPolicy Bypass -File .\scripts\install\windows.ps1 -Container prod-cpu -Start
-```
+### Option A: installer script
 
-To clone the project into WSL and install prerequisites in one go:
-
-```powershell
-powershell -ExecutionPolicy Bypass -File .\scripts\install\windows.ps1 `
-  -Clone -InstallDeps -Container prod-cpu -Start
-```
-
-By default the script uses the repository that contains `windows.ps1`. `-Clone` clones the default GitHub repository (`https://github.com/narr135/diplomaIITU.git`) into `$HOME/diploma` inside WSL, or reuses that directory if it is already a clone. Use `-RepoUrl` and `-InstallDir` to override them.
-
-The script checks WSL, Docker Engine and `make`, then runs the Linux installer inside WSL. Use `-InstallDeps` to install `make`, `git`, `curl` and Docker Engine first, `-All` to build `dev-cpu`, `prod-cpu` and `prod-cuda`, and `-Check` to verify prerequisites without building. ROCm containers are not available under WSL.
-
-Alternatively, run the commands manually.
-
-For the production CPU dashboard:
+The repository installer can install `make`, Git, `curl` and Docker Engine:
 
 ```bash
-cp .env.example .env
-make build-prod-cpu
-make prod-cpu PROD_PORT=7862
+bash scripts/install/linux.sh --install-deps prod-cpu
 ```
 
-Open <http://localhost:7862> in the Windows browser. WSL forwards `localhost` ports automatically.
+This uses apt, installs Docker Engine with `get-docker.sh`, adds your user to the `docker` group, and tries to start Docker.
 
-The production image needs the exported models in `./models`:
+The first run usually stops after the Docker group change. Finish the setup from PowerShell:
+
+```powershell
+wsl --shutdown
+```
+
+Reopen Ubuntu, return to the project, and verify:
+
+```bash
+cd ~/diploma
+docker run --rm hello-world
+make --version
+```
+
+### Option B: manual install
+
+Install the basic tools:
+
+```bash
+sudo apt update
+sudo apt install -y make git curl ca-certificates
+```
+
+Install Docker Engine:
+
+```bash
+curl -fsSL https://get.docker.com | sudo sh
+sudo usermod -aG docker "$USER"
+```
+
+Apply the group change:
+
+```powershell
+wsl --shutdown
+```
+
+Reopen Ubuntu, return to the project, and verify:
+
+```bash
+cd ~/diploma
+docker run --rm hello-world
+make --version
+```
+
+If Docker is not running:
+
+```bash
+sudo systemctl status docker
+sudo systemctl enable --now docker
+```
+
+### Optional memory limit
+
+WSL uses a large share of Windows RAM by default. To cap it, create `C:\Users\<you>\.wslconfig` on Windows:
+
+```ini
+[wsl2]
+memory=12GB
+processors=8
+swap=4GB
+```
+
+Then run `wsl --shutdown` from PowerShell. Use smaller values on a laptop; 8 GB is enough for the CPU production dashboard.
+
+## 5. Run the project
+
+### Prepare deployment models
+
+The production dashboard needs the exported models in `./models`:
 
 ```bash
 make export-onnx
@@ -218,15 +212,27 @@ make export-fluency-json
 make down
 ```
 
-Alternatively copy the `models/` directory from the training machine.
+Alternatively, copy the `models/` directory from the training machine.
 
-Stop the production dashboard:
+### Production CPU dashboard
+
+From `~/diploma`:
+
+```bash
+cp .env.example .env
+make build-prod-cpu
+make prod-cpu PROD_PORT=7862
+```
+
+Open <http://localhost:7862> in the Windows browser. WSL forwards `localhost` ports automatically.
+
+Stop it with:
 
 ```bash
 make prod-down
 ```
 
-For development with JupyterLab:
+### Development dashboard
 
 ```bash
 make build
@@ -236,7 +242,7 @@ make url
 
 JupyterLab runs on <http://localhost:8888/lab?token=diploma> by default.
 
-### Ports in WSL
+### Ports
 
 | Service | Default port |
 |---|---|
@@ -244,11 +250,31 @@ JupyterLab runs on <http://localhost:8888/lab?token=diploma> by default.
 | Development dashboard | `7860` |
 | Production dashboard | `7860` (`PROD_PORT`) |
 
-Use `PROD_PORT=7862` when the development dashboard is already using 7860:
+Use `PROD_PORT=7862` when the development dashboard already uses 7860.
 
-```bash
-make prod-cpu PROD_PORT=7862
+## 6. Optional: run from Windows PowerShell
+
+The PowerShell wrapper is for a repository that is accessible from Windows, for example one cloned to `C:\Users\<you>\diploma`, or already open in PowerShell. It runs the Linux installer inside WSL.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\install\windows.ps1 -Container prod-cpu -Start
 ```
+
+Use `-InstallDeps` to install `make`, `git`, `curl` and Docker Engine first:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\install\windows.ps1 -InstallDeps -Container prod-cpu
+```
+
+Other options:
+
+- `-All` builds `dev-cpu`, `prod-cpu` and `prod-cuda`.
+- `-Check` verifies prerequisites without building.
+- ROCm containers are not available under WSL.
+
+Run the script from a **normal PowerShell window**. `-InstallDeps` uses `sudo` inside WSL, so it asks for your Linux/WSL password, not Windows UAC. Administrator PowerShell is only needed for the initial `wsl --install`.
+
+If you cloned the project inside WSL, use the WSL commands in sections 4 and 5 instead.
 
 ## 7. GPU notes
 
@@ -282,7 +308,7 @@ Verify:
 docker run --rm --gpus all nvidia/cuda:12.4.1-base-ubuntu22.04 nvidia-smi
 ```
 
-Then the CUDA production image can run:
+Then:
 
 ```bash
 make build-prod-cuda
@@ -293,12 +319,7 @@ The image checks for `/dev/nvidia0` and falls back to CPU when the GPU is not ex
 
 ### AMD ROCm
 
-The ROCm images assume a native Linux host with `/dev/kfd` and `/dev/dri`. AMD ROCm inside WSL 2 is not a supported path for this project. Use native Ubuntu for the ROCm development/production images, or use the CPU production image in WSL:
-
-```bash
-make build-prod-cpu
-make prod-cpu
-```
+The ROCm images assume a native Linux host with `/dev/kfd` and `/dev/dri`. AMD ROCm inside WSL 2 is not a supported path for this project. Use native Ubuntu for the ROCm development/production images, or use the CPU production image in WSL.
 
 ## 8. Stopping and cleanup
 
@@ -325,6 +346,20 @@ make clean-images
 Docker images live inside the WSL virtual disk (`ext4.vhdx`). Removing images with `make clean-images` is the simplest way to reclaim space.
 
 ## 9. Troubleshooting
+
+**`git: command not found`**
+
+```bash
+sudo apt update
+sudo apt install -y git
+```
+
+**`git clone` asks for credentials**
+Use GitHub authentication first, or clone with SSH:
+
+```bash
+git clone git@github.com:narr135/diplomaIITU.git diploma
+```
 
 **`docker: command not found`**
 The Docker install did not complete, or the shell was opened before installation. Reopen WSL and run `docker --version`.
@@ -356,7 +391,7 @@ cp -r /mnt/c/Users/<you>/... ~/diploma
 ```
 
 **`bad interpreter: /bin/bash^M` or `\r` errors**
-Convert line endings as shown in section 5, and set `git config --global core.autocrlf input`.
+Convert line endings as shown in section 3, and set `git config --global core.autocrlf input`.
 
 **Port 7860 is already in use**
 
