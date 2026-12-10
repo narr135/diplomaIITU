@@ -15,9 +15,9 @@ This guide covers the development container, deployment-model preparation, the t
 | Make | The supported entry point for every command |
 | Raw corpus | `DATASET/AUDIO1` and `DATASET/AUDIO2` (or set `DIPLOMA_DATA_DIR`); only for training/evaluation, not needed to run the production dashboard |
 | NVIDIA GPU (optional) | For the CUDA production image; requires the NVIDIA Container Toolkit |
-| ROCm GPU (optional) | For the ROCm development image; production ROCm runs CPU inference |
+| ROCm GPU (optional) | For the ROCm development image and the ROCm production image; requires a working ROCm driver |
 
-The production CPU image is enough for the dashboard. The CUDA production image uses the GPU for Whisper/CT2, content embeddings and ONNX Runtime when available, and falls back to CPU. The ROCm production image is provided for hosts standardised on ROCm, but the lean dashboard does not use GPU inference there; the ROCm development image is the training/cloning container.
+The production CPU image is enough for the dashboard. The CUDA production image uses the GPU for Whisper/CT2, content embeddings and ONNX Runtime when available, and falls back to CPU. The ROCm production image uses the GPU for the authenticity detector and content embeddings through ONNX Runtime MIGraphX; faster-whisper/CTranslate2 has no ROCm backend, so ASR stays on CPU. The ROCm development image is the training/cloning container.
 
 ---
 
@@ -38,6 +38,8 @@ make up-rocm
 ```
 
 The JupyterLab URL is printed by `make url` (default <http://localhost:8888/lab?token=diploma>).
+
+The ROCm development image uses the GPU for WavLM feature extraction and XTTS cloning when the container sees `/dev/kfd` and `/dev/dri`; `make up-rocm` passes them. If no GPU is available, the training and cloning scripts fall back to CPU automatically. Set `DIPLOMA_DEVICE=cpu` to force CPU explicitly.
 
 The development dashboard is optional:
 
@@ -105,7 +107,7 @@ make build-prod-cuda
 make prod-cuda
 ```
 
-The CUDA image is based on CUDA 12.4 + cuDNN 9 (Ubuntu 22.04 with Python 3.12 from deadsnakes). Whisper/CTranslate2, content embeddings and ONNX Runtime use the GPU when available and fall back to CPU.
+The CUDA image is based on CUDA 12.4 + cuDNN 9 (Ubuntu 22.04 with Python 3.12 from deadsnakes). ONNX Runtime GPU is pinned to 1.19.2, the CUDA 12.x/cuDNN 9 build that matches this base; newer PyPI wheels require CUDA 12.8 or 13. Whisper/CTranslate2, content embeddings and ONNX Runtime use the GPU when available and fall back to CPU.
 
 ### ROCm production
 
@@ -114,7 +116,7 @@ make build-prod-rocm
 make prod-rocm
 ```
 
-The ROCm base is large and is provided for hosts standardised on ROCm. The lean dashboard performs CPU inference there; use the ROCm **development** image for training and cloning.
+The ROCm production image uses ONNX Runtime's MIGraphX provider for the detector and content encoder. It accelerates the GPU-heavy scoring steps; ASR stays on CPU because CTranslate2 has no ROCm backend. If the GPU or provider is unavailable, ONNX Runtime falls back to CPU. The first analysis compiles both ONNX graphs for the GPU and can take about a minute; the results are cached under `models/.migraphx_cache/` for later restarts. The image is pinned to ROCm 7.2.4 to match the ONNX Runtime MIGraphX wheel.
 
 ### Production model updates
 

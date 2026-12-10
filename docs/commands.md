@@ -13,7 +13,7 @@ Every supported `make` target. All commands run from the project root.
 | `make up` / `make up-rocm` | Start the development container (JupyterLab) | seconds |
 | `make build-prod-cpu` | Build the lean CPU production image | a few minutes |
 | `make build-prod-cuda` | Build the lean CUDA production image | longer; pulls the CUDA base |
-| `make build-prod-rocm` | Build the lean ROCm production image | large base |
+| `make build-prod-rocm` | Build the lean ROCm production image (MIGraphX) | pulls the ROCm runtime |
 | `make prod-cpu` / `prod-cuda` / `prod-rocm` | Run the production dashboard | seconds |
 | `make prod-down` | Stop and remove all production containers | seconds |
 | `make prod-logs PROD_CONTAINER=...` | Follow production logs | - |

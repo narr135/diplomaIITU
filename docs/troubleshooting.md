@@ -122,11 +122,20 @@ That is intentional. The production images contain only the audio, ASR, ONNX, da
 **`prod-cuda` fails with “could not select device driver”**
 Install the NVIDIA Container Toolkit and verify `nvidia-smi` on the host and `docker run --gpus all ... nvidia-smi`. The CUDA image needs `--gpus all`; `make prod-cuda` adds it.
 
+**The CUDA image runs on CPU instead of the GPU**
+The image only requests `CUDAExecutionProvider` when `/dev/nvidia0` exists inside the container. Start it with `make prod-cuda` (which passes `--gpus all`), and confirm the host has a working NVIDIA driver. If the device is absent, the dashboard deliberately falls back to CPU. ONNX Runtime GPU is pinned to 1.19.2 because the CUDA 12.4/cuDNN 9 base is not compatible with newer CUDA 12.8/13 wheels.
+
 **The CUDA build fails while installing Python 3.12**
 The CUDA 12.4 base is Ubuntu 22.04. The build installs Python 3.12 from the deadsnakes PPA, which needs network access. Retry; or use the CPU production image.
 
-**ROCm production does not use the GPU**
-That is intentional. The lean ROCm production image performs CPU inference; the ROCm development image is for training and cloning.
+**ROCm production ASR does not use the GPU**
+That is intentional. faster-whisper/CTranslate2 has no ROCm backend, so ASR runs on CPU. The authenticity detector and content encoder do use the GPU through ONNX Runtime MIGraphX.
+
+**The first ROCm analysis takes about a minute**
+MIGraphX compiles the detector and content encoder for the GPU on first use. The compiled models are cached under `models/.migraphx_cache/`; later runs and restarts reuse them. Check the log for `Model Compile: Complete`. If you change models or see stale results, delete `models/.migraphx_cache/` and let it rebuild.
+
+**ROCm production silently falls back to CPU**
+Check that `/dev/kfd` and `/dev/dri` are available and that `make prod-rocm` started the container with them. The dashboard log should show the MIGraphX provider when it is active. If the GPU build fails, the detector still works on CPU.
 
 **Port 7860 is already in use**
 The development dashboard and production default to 7860. Use `make prod-cpu PROD_PORT=7862` or `make up DASHBOARD_PORT=7862`.

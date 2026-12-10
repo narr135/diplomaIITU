@@ -11,7 +11,6 @@ Both return the same result dictionary, so the UI does not care which one runs.
 
 from __future__ import annotations
 
-import os
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -176,10 +175,42 @@ class OnnxSpoofPredictor:
     feature: str = "wavlm-onnx"
     calibration: dict[str, float] | None = None
     metadata: dict[str, object] = field(default_factory=dict)
+    model_path: str | None = None
+    _cpu_session: object | None = field(default=None, init=False, repr=False)
+
+    def _cpu_session_or_create(self, reason: str | None = None) -> object:
+        if self._cpu_session is None:
+            import onnxruntime as ort
+
+            if reason:
+                print(f"[onnx] {reason}; using CPU", flush=True)
+            self._cpu_session = ort.InferenceSession(
+                self.model_path, providers=["CPUExecutionProvider"]  # type: ignore[arg-type]
+            )
+        return self._cpu_session
 
     def _score_chunk(self, chunk: np.ndarray) -> float:
-        feed = {self.input_name: np.asarray(chunk, dtype=np.float32).reshape(1, -1)}
-        output = self.session.run(None, feed)[0]  # type: ignore[attr-defined]
+        values = np.asarray(chunk, dtype=np.float32).reshape(1, -1)
+        feed = {self.input_name: values}
+        session = self.session
+        providers = getattr(session, "get_providers", lambda: [])()
+        if (
+            providers[:1] == ["MIGraphXExecutionProvider"]
+            and self.model_path is not None
+            and values.shape[1] != int(DEFAULT_WINDOW_S * SAMPLE_RATE)
+        ):
+            # MIGraphX recompiles for every new input shape. Short edge chunks
+            # are rare, so run those on CPU instead of building a new graph.
+            session = self._cpu_session_or_create()
+        try:
+            output = session.run(None, feed)[0]  # type: ignore[attr-defined]
+        except Exception as error:
+            if self.model_path is None:
+                raise
+            session = self._cpu_session_or_create(
+                f"GPU inference failed ({error})"
+            )
+            output = session.run(None, feed)[0]  # type: ignore[attr-defined]
         return float(np.asarray(output).reshape(-1)[0])
 
     def predict_waveform(
@@ -221,12 +252,10 @@ def load_onnx_predictor(onnx_path: Path, metadata_path: Path) -> OnnxSpoofPredic
 
     import onnxruntime as ort
 
+    from src.runtime import onnx_providers
+
     metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
-    requested = ["CPUExecutionProvider"]
-    if os.environ.get("DIPLOMA_DEVICE") == "cuda":
-        requested = ["CUDAExecutionProvider", "CPUExecutionProvider"]
-    available = set(ort.get_available_providers())
-    providers = [name for name in requested if name in available] or ["CPUExecutionProvider"]
+    providers = onnx_providers(cache_key="detector-4s-v1")
     try:
         session = ort.InferenceSession(str(onnx_path), providers=providers)
     except Exception:
@@ -241,6 +270,7 @@ def load_onnx_predictor(onnx_path: Path, metadata_path: Path) -> OnnxSpoofPredic
         feature=str(metadata.get("feature", "wavlm-onnx")),
         calibration=metadata.get("calibration"),
         metadata=metadata,
+        model_path=str(onnx_path),
     )
 
 

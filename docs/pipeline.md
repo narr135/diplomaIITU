@@ -160,7 +160,7 @@ What you get:
 - `data/synthetic/xtts/...` - clean versions for the ablation;
 - `data/manifests/segments_xtts_{clean,matched}.csv`, `segments_piper{,_matched}.csv`.
 
-Expected time: the existing `AUDIO1` clones are reused; the 21 new speakers add roughly 2-4 hours on an RX 7800 XT. The first XTTS run downloads about 1.8 GB and asks you to accept the non-commercial CPML license once.
+Expected time: the existing `AUDIO1` clones are reused; the 21 new speakers add roughly 2-4 hours on an RX 7800 XT. The first XTTS run downloads about 1.8 GB and asks you to accept the non-commercial CPML license once. XTTS uses the GPU when PyTorch can see it and falls back to CPU otherwise.
 
 ### 6. Build the evaluation slices
 
@@ -208,7 +208,7 @@ make clean-ablation
 
 This runs the same features and SVM/GMM evaluation on the clean-clone slice. Compare it with the matched numbers to see how much the task depended on channel artefacts.
 
-Expected time: roughly 30-60 minutes, dominated by WavLM and GMM.
+Expected time: roughly 30-60 minutes, dominated by WavLM and GMM. WavLM embedding extraction uses the GPU when PyTorch can see one; set `DIPLOMA_DEVICE=cpu` to force CPU. The WavLM encoder is frozen, and the linear head is fitted on CPU, so that part does not need a GPU.
 
 ### 8. Final detector and ONNX export
 

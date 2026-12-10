@@ -16,6 +16,7 @@ FROM ${BASE_IMAGE}
 ARG UID=1000
 ARG GID=1000
 ARG ORT_PACKAGE=onnxruntime
+ARG INSTALL_MIGRAPHX=0
 
 ENV DEBIAN_FRONTEND=noninteractive \
     PYTHONUNBUFFERED=1 \
@@ -24,11 +25,13 @@ ENV DEBIAN_FRONTEND=noninteractive \
     PIP_NO_CACHE_DIR=1 \
     PYTHONPATH=/workspace \
     HF_HOME=/home/dev/.cache/huggingface \
+    MPLCONFIGDIR=/tmp/matplotlib \
     TOKENIZERS_PARALLELISM=false \
     GRADIO_ANALYTICS_ENABLED=False
 
 COPY docker/install-runtime.sh /tmp/install-runtime.sh
-RUN USER_UID="${UID}" USER_GID="${GID}" bash /tmp/install-runtime.sh \
+RUN USER_UID="${UID}" USER_GID="${GID}" INSTALL_MIGRAPHX="${INSTALL_MIGRAPHX}" \
+      bash /tmp/install-runtime.sh \
     && rm -f /tmp/install-runtime.sh
 
 ENV PATH=/opt/venv/bin:$PATH
@@ -39,8 +42,8 @@ RUN python3 -m pip install --no-cache-dir --timeout 120 --retries 5 \
     && rm -f /tmp/runtime.txt
 
 # faster-whisper pulls the CPU onnxruntime; remove it before installing the
-# GPU wheel so onnxruntime-gpu is not shadowed.
-RUN if [ "${ORT_PACKAGE}" = "onnxruntime-gpu" ]; then \
+# GPU wheel so the accelerator provider is not shadowed.
+RUN if [ "${ORT_PACKAGE}" != "onnxruntime" ]; then \
       python3 -m pip uninstall -y onnxruntime || true; \
     fi \
     && python3 -m pip install --no-cache-dir --timeout 120 --retries 5 "${ORT_PACKAGE}"

@@ -455,15 +455,12 @@ def main(argv: list[str] | None = None) -> int:
     output_sample_rate = TARGET_SR
     device = "none"
     if needs_synthesis:
-        import torch
         from TTS.api import TTS
 
+        from src.runtime import torch_device
+
         patch_torchaudio_load()
-        device = (
-            "cuda" if args.device == "auto" and torch.cuda.is_available() else args.device
-        )
-        if device == "auto":
-            device = "cpu"
+        device = torch_device(args.device)
         print(f"device: {device}", flush=True)
         tts = TTS(model_name=MODEL_NAME, progress_bar=True).to(device)
         output_sample_rate = int(tts.synthesizer.output_sample_rate)

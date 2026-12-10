@@ -16,9 +16,9 @@ This README is written for group members who do not work with machine learning. 
 | Mode | Images | Approx size | Contains | Use |
 |---|---|---|---|---|
 | Development | `diploma-jupyter:cpu` 4.9 GB, `diploma-jupyter:rocm` 40 GB | JupyterLab, training tools, PyTorch, scikit-learn, pytest, full dependency set | Data preparation, cloning, training, model exports, tests, development dashboard |
-| Production | `diploma-prod:cpu` 2.3 GB, `diploma-prod:cuda` 8.4 GB, `diploma-prod:rocm` 35 GB | Runtime only: audio analysis, ASR, ONNX Runtime, Gradio, report generation | Deploy the dashboard |
+| Production | `diploma-prod:cpu` 2.3 GB, `diploma-prod:cuda` 8.7 GB, `diploma-prod:rocm` 19 GB | Runtime only: audio analysis, ASR, ONNX Runtime, Gradio, report generation | Deploy the dashboard |
 
-Production images do **not** include Jupyter, PyTorch, scikit-learn, transformers, pytest or training tools. The authenticity detector runs as ONNX; content assessment uses an ONNX MiniLM encoder and tokenizer; the fluency head uses a small JSON/numpy backend.
+Production images do **not** include Jupyter, PyTorch, scikit-learn, transformers, pytest or training tools. The authenticity detector runs as ONNX; content assessment uses an ONNX MiniLM encoder and tokenizer; the fluency head uses a small JSON/numpy backend. The ROCm production image accelerates the detector and content encoder with MIGraphX; ASR stays on CPU because CTranslate2 has no ROCm backend.
 
 ## Quick start
 

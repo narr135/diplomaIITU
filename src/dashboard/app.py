@@ -47,12 +47,18 @@ def get_asr():
     global _ASR
     if _ASR is None:
         from src.asr import load_model
+        from src.runtime import asr_device, requested_device
 
         model_size = os.environ.get("DIPLOMA_ASR_MODEL", "base.en")
-        device = os.environ.get("DIPLOMA_DEVICE", "cpu")
+        device = asr_device()
         compute = os.environ.get(
             "DIPLOMA_ASR_COMPUTE", "int8" if device == "cpu" else "float16"
         )
+        if requested_device() in {"rocm", "hip", "amd"} and device == "cpu":
+            print(
+                "[asr] ROCm has no CTranslate2 backend; using CPU for ASR",
+                flush=True,
+            )
         try:
             _ASR = load_model(model_size, device=device, compute_type=compute)
         except Exception:

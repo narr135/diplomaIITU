@@ -38,7 +38,7 @@ PROD_ROCM_IMAGE ?= diploma-prod:rocm
 PROD_PORT ?= 7860
 PROD_MODELS ?= $(PROJECT_DIR)/models
 CUDA_BASE ?= nvidia/cuda:12.4.1-cudnn-runtime-ubuntu22.04
-ROCM_PROD_BASE ?= rocm/dev-ubuntu-24.04
+ROCM_PROD_BASE ?= rocm/dev-ubuntu-24.04:7.2.4
 
 PROD_COMMON := -d --rm \
 	-p $(PROD_PORT):7860 \
@@ -114,15 +114,16 @@ build-prod-cuda: ## Build the lean CUDA 12.4 production dashboard image
 		--build-arg BASE_IMAGE=$(CUDA_BASE) \
 		--build-arg UID=$(HOST_UID) \
 		--build-arg GID=$(HOST_GID) \
-		--build-arg ORT_PACKAGE=onnxruntime-gpu \
+		--build-arg ORT_PACKAGE=onnxruntime-gpu==1.19.2 \
 		.
 
-build-prod-rocm: ## Build the lean ROCm production dashboard image
+build-prod-rocm: ## Build the lean ROCm production dashboard image (GPU detector/content)
 	docker build -f Dockerfile.prod -t $(PROD_ROCM_IMAGE) \
 		--build-arg BASE_IMAGE=$(ROCM_PROD_BASE) \
 		--build-arg UID=$(HOST_UID) \
 		--build-arg GID=$(HOST_GID) \
-		--build-arg ORT_PACKAGE=onnxruntime \
+		--build-arg ORT_PACKAGE=onnxruntime-migraphx==1.27.1 \
+		--build-arg INSTALL_MIGRAPHX=1 \
 		.
 
 prod-cpu: prepare ## Run the CPU production dashboard on http://localhost:$(PROD_PORT)
@@ -135,9 +136,15 @@ prod-cuda: prepare ## Run the CUDA production dashboard (requires NVIDIA toolkit
 	docker run $(PROD_COMMON) --name diploma-prod-cuda --gpus all -e DIPLOMA_DEVICE=cuda $(PROD_CUDA_IMAGE)
 	@echo "dashboard: http://localhost:$(PROD_PORT)"
 
-prod-rocm: prepare ## Run the ROCm production dashboard (CPU inference)
+prod-rocm: prepare ## Run the ROCm production dashboard (GPU detector/content, CPU ASR)
 	@docker rm -f diploma-prod-rocm >/dev/null 2>&1 || true
-	docker run $(PROD_COMMON) --name diploma-prod-rocm $(GPU_FLAGS) -e DIPLOMA_DEVICE=cpu $(PROD_ROCM_IMAGE)
+	docker run $(PROD_COMMON) --name diploma-prod-rocm $(GPU_FLAGS) \
+		-e DIPLOMA_DEVICE=rocm \
+		-e DIPLOMA_ASR_DEVICE=cpu \
+		-e DIPLOMA_ORT_CACHE=/workspace/models/.migraphx_cache \
+		-e MIOPEN_USER_DB_PATH=/tmp/miopen \
+		-e MIOPEN_CUSTOM_CACHE_DIR=/tmp/miopen \
+		$(PROD_ROCM_IMAGE)
 	@echo "dashboard: http://localhost:$(PROD_PORT)"
 
 prod-down: ## Stop and remove all production dashboard containers

@@ -11,7 +11,6 @@ and stays on topic. Key-term coverage rewards explicit use of required terms.
 
 from __future__ import annotations
 
-import os
 import re
 from dataclasses import dataclass
 from functools import lru_cache
@@ -123,12 +122,13 @@ def load_encoder(
         directory = Path(__file__).resolve().parents[2] / directory
     if (directory / "model.onnx").exists() and (directory / "tokenizer.json").exists():
         try:
-            device = os.environ.get("DIPLOMA_DEVICE", "cpu")
-            return OnnxTextEncoder(directory, device=device)
+            return OnnxTextEncoder(directory)
         except Exception:
             pass
 
     from transformers import AutoModel, AutoTokenizer
+
+    from src.runtime import torch_device
 
     tokenizer = AutoTokenizer.from_pretrained(model_name)
     try:
@@ -138,65 +138,91 @@ def load_encoder(
     model.eval()
     for parameter in model.parameters():
         parameter.requires_grad_(False)
-    return TextEncoder(tokenizer=tokenizer, model=model)
+    return TextEncoder(
+        tokenizer=tokenizer, model=model, device=torch_device()
+    )
 
 
 class OnnxTextEncoder:
     """Tokenizer + ONNX encoder, used by the lean production image."""
 
-    def __init__(self, directory: Path, device: str = "cpu") -> None:
+    def __init__(self, directory: Path) -> None:
         import onnxruntime as ort
         from tokenizers import Tokenizer
+
+        from src.runtime import onnx_providers
 
         self.tokenizer = Tokenizer.from_file(str(Path(directory) / "tokenizer.json"))
         self.tokenizer.enable_truncation(max_length=256)
         pad_id = self.tokenizer.token_to_id("[PAD]")
+        # Always pad to the maximum length. MIGraphX compiles one graph per
+        # input shape, so a fixed sequence length avoids a recompile whenever
+        # the model answer or response has a different number of tokens.
         self.tokenizer.enable_padding(
-            pad_id=pad_id if pad_id is not None else 0, pad_token="[PAD]"
+            pad_id=pad_id if pad_id is not None else 0,
+            pad_token="[PAD]",
+            length=256,
         )
-        providers = ["CPUExecutionProvider"]
-        if device == "cuda":
-            available = set(ort.get_available_providers())
-            providers = [
-                name
-                for name in ("CUDAExecutionProvider", "CPUExecutionProvider")
-                if name in available
-            ] or ["CPUExecutionProvider"]
+        self.directory = Path(directory)
+        self._cpu_session: object | None = None
         try:
             self.session = ort.InferenceSession(
-                str(Path(directory) / "model.onnx"), providers=providers
+                str(self.directory / "model.onnx"),
+                providers=onnx_providers(cache_key="content-b1-l256-v1"),
             )
         except Exception:
             self.session = ort.InferenceSession(
-                str(Path(directory) / "model.onnx"),
+                str(self.directory / "model.onnx"),
                 providers=["CPUExecutionProvider"],
             )
         self.input_names = {item.name for item in self.session.get_inputs()}
 
+    def _run(self, feed: dict[str, np.ndarray]) -> np.ndarray:
+        try:
+            return np.asarray(self.session.run(None, feed)[0], dtype=np.float32)
+        except Exception as error:
+            if self._cpu_session is None:
+                import onnxruntime as ort
+
+                print(
+                    f"[onnx] GPU content inference failed ({error}); using CPU",
+                    flush=True,
+                )
+                self._cpu_session = ort.InferenceSession(
+                    str(self.directory / "model.onnx"),
+                    providers=["CPUExecutionProvider"],
+                )
+            return np.asarray(self._cpu_session.run(None, feed)[0], dtype=np.float32)
+
     def encode(self, texts: list[str]) -> np.ndarray:
         if not texts:
             return np.zeros((0, 384), dtype=np.float32)
-        encodings = self.tokenizer.encode_batch(texts)
-        input_ids = np.asarray([encoding.ids for encoding in encodings], dtype=np.int64)
-        attention = np.asarray(
-            [encoding.attention_mask for encoding in encodings], dtype=np.int64
-        )
-        feed: dict[str, np.ndarray] = {
-            "input_ids": input_ids,
-            "attention_mask": attention,
-        }
-        if "token_type_ids" in self.input_names:
-            feed["token_type_ids"] = np.asarray(
-                [getattr(encoding, "type_ids", [0] * len(encoding.ids)) for encoding in encodings],
-                dtype=np.int64,
+        pooled_rows: list[np.ndarray] = []
+        for text in texts:
+            # Batch size 1 keeps the MIGraphX input shape fixed: one graph for
+            # every sentence, regardless of how many units a response has.
+            encoding = self.tokenizer.encode(text)
+            feed: dict[str, np.ndarray] = {
+                "input_ids": np.asarray([encoding.ids], dtype=np.int64),
+                "attention_mask": np.asarray(
+                    [encoding.attention_mask], dtype=np.int64
+                ),
+            }
+            if "token_type_ids" in self.input_names:
+                feed["token_type_ids"] = np.asarray(
+                    [getattr(encoding, "type_ids", [0] * len(encoding.ids))],
+                    dtype=np.int64,
+                )
+            hidden = self._run(feed)
+            mask = feed["attention_mask"][..., None].astype(np.float32)
+            pooled = (hidden * mask).sum(axis=1) / np.maximum(
+                mask.sum(axis=1), 1.0
             )
-        hidden = np.asarray(self.session.run(None, feed)[0], dtype=np.float32)
-        mask = attention[..., None].astype(np.float32)
-        pooled = (hidden * mask).sum(axis=1) / np.maximum(mask.sum(axis=1), 1.0)
-        pooled = pooled / np.maximum(
-            np.linalg.norm(pooled, axis=1, keepdims=True), 1e-9
-        )
-        return pooled.astype(np.float32)
+            pooled = pooled / np.maximum(
+                np.linalg.norm(pooled, axis=1, keepdims=True), 1e-9
+            )
+            pooled_rows.append(pooled[0])
+        return np.stack(pooled_rows).astype(np.float32)
 
 
 def parse_key_terms(value: str | list[str] | None) -> list[list[str]]:

@@ -48,12 +48,9 @@ def main(argv: list[str] | None = None) -> int:
         print(f"exists (use --force to rebuild): {output}")
         return 0
 
-    import torch
+    from src.runtime import torch_device
 
-    if args.device == "auto":
-        device = "cuda" if torch.cuda.is_available() else "cpu"
-    else:
-        device = args.device
+    device = torch_device(args.device)
 
     frame = extract_wavlm(
         pd.read_csv(manifest_path),

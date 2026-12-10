@@ -5,6 +5,7 @@ set -euo pipefail
 
 USER_UID="${USER_UID:-1000}"
 USER_GID="${USER_GID:-1000}"
+INSTALL_MIGRAPHX="${INSTALL_MIGRAPHX:-0}"
 export DEBIAN_FRONTEND=noninteractive
 
 if ! command -v apt-get >/dev/null 2>&1; then
@@ -19,6 +20,11 @@ apt-get install -y --no-install-recommends \
   ffmpeg \
   libgomp1 \
   libsndfile1
+
+# MIGraphX is the ROCm ONNX Runtime provider used by the production dashboard.
+if [ "${INSTALL_MIGRAPHX}" = "1" ]; then
+  apt-get install -y --no-install-recommends migraphx
+fi
 
 if ! command -v python3 >/dev/null 2>&1; then
   apt-get install -y --no-install-recommends python3 python3-venv
@@ -54,5 +60,10 @@ if ! getent passwd "${USER_UID}" >/dev/null 2>&1; then
   useradd --create-home --uid "${USER_UID}" --gid "${GROUP_NAME}" \
     --shell /bin/bash dev
 fi
+
+# Base images such as ROCm already have uid 1000 but no /home/dev, while the
+# image sets HOME=/home/dev. MIOpen and other runtimes need a writable cache.
+install -d -m 0755 -o "${USER_UID}" -g "${GROUP_NAME}" /home/dev
+install -d -m 0755 -o "${USER_UID}" -g "${GROUP_NAME}" /home/dev/.cache
 
 rm -rf /var/lib/apt/lists/*

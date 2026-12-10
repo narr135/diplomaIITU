@@ -52,6 +52,7 @@ Repository layout, tests, privacy, conventions and licenses.
 │   ├── config.py              Path and manifest settings
 │   ├── export_onnx.py         ONNX export of encoder + head
 │   ├── inference.py           Joblib and ONNX detector backends
+│   ├── runtime.py             Device and ONNX provider selection
 │   └── speakers.py            Canonical speaker registry
 ├── scripts/                   Command-line entry points (see below)
 ├── tests/                     Unit and integration tests
