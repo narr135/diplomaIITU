@@ -19,12 +19,15 @@ If you only want to try the dashboard:
 cp .env.example .env
 make build
 make up
+make export-onnx   # one-time: fast CPU detector
 make dashboard
 ```
 
 Then open <http://localhost:7860>. Record or upload an English response, press **Analyze response**, and read the report.
 
-The first analysis downloads Whisper (about 500 MB). If the joblib detector is used, WavLM is downloaded too (about 360 MB); the ONNX export needs no WavLM download. Content assessment downloads all-MiniLM-L6-v2 (about 80 MB) the first time a model answer is supplied. After that, the dashboard works offline.
+`make export-onnx` converts the included joblib detector into `models/spoof_bundle.onnx`. It downloads the WavLM weights once if they are not cached and takes about a minute. Without it, the dashboard falls back to the much slower PyTorch detector on CPU.
+
+The first analysis downloads Whisper (about 500 MB). ONNX inference needs no WavLM download. Content assessment downloads all-MiniLM-L6-v2 (about 80 MB) the first time a model answer is supplied. After that, the dashboard works offline.
 
 Stop the dashboard with `Ctrl+C`, then stop the container with `make down`. The full sequence, including background dashboards and the dedicated CPU dashboard container, is in “Stopping the dashboard and container” below.
 
@@ -56,9 +59,14 @@ make build
 # 3. Start the container (JupyterLab runs in the background)
 make up
 
-# 4. In a second terminal, start the dashboard
+# 4. One-time: convert the included detector to ONNX for CPU speed
+make export-onnx
+
+# 5. In a second terminal, start the dashboard
 make dashboard
 ```
+
+`make export-onnx` writes `models/spoof_bundle.onnx` and its metadata from the included joblib bundle. It downloads WavLM once if needed. If you already have the ONNX files (for example copied from the training machine), skip this step. Without the ONNX files, the dashboard uses the slower PyTorch path.
 
 Open <http://localhost:7860>. The JupyterLab URL is printed by `make url` (default <http://localhost:8888/lab?token=diploma>).
 
