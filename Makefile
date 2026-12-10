@@ -24,6 +24,13 @@ JUPYTER_TOKEN ?= diploma
 HF_CACHE ?= $(HOME)/.cache/huggingface
 INSTALL_TTS ?= 0
 
+# Dashboard CPU defaults. Override on the command line, e.g.
+#   make dashboard ASR_MODEL=small.en ASR_BEAM=5
+ASR_MODEL ?= base.en
+ASR_BEAM ?= 1
+ASR_THREADS ?= 0
+TORCH_THREADS ?= 0
+
 # Synthetic manifests that exist on disk (slice A: piper, slice B: clean clones).
 SYNTHETIC_MANIFESTS := $(wildcard data/manifests/segments_piper.csv) $(wildcard data/manifests/segments_xtts_clean.csv)
 
@@ -51,7 +58,7 @@ RUN_FLAGS := \
 	-w /workspace \
 	--shm-size=8g
 
-.PHONY: help build build-rocm prepare up up-rocm down logs shell url inventory qa manifest preprocess transcribe transcripts-summary piper piper-matched xtts noise-bank corpus-xtts slice slice-corpus slice-corpus-clean audit features features-wavlm eval eval-wavlm train-final train-final-wavlm export-onnx fluency-data fluency-train corpus-eval clean-ablation summary batch-summary dashboard predict checkpoints test lint fmt clean clean-images
+.PHONY: help build build-rocm prepare up up-rocm down logs shell url inventory qa manifest preprocess transcribe transcripts-summary piper piper-matched xtts noise-bank corpus-xtts slice slice-corpus slice-corpus-clean audit features features-wavlm eval eval-wavlm train-final train-final-wavlm export-onnx fluency-data fluency-train corpus-eval clean-ablation summary batch-summary dashboard dashboard-fast predict checkpoints test lint fmt clean clean-images
 
 help: ## Show this help
 	@awk 'BEGIN {FS = ":.*##"; printf "\nUsage: make <target>\n\n"} \
@@ -196,7 +203,15 @@ clean-ablation: ## Matched-vs-clean channel ablation (SVM + GMM)
 	bash scripts/run_clean_ablation.sh
 
 dashboard: ## Launch the Gradio dashboard on http://localhost:$(DASHBOARD_PORT)
-	docker exec $(CONTAINER) python3 -m src.dashboard.app
+	docker exec \
+		-e DIPLOMA_ASR_MODEL=$(ASR_MODEL) \
+		-e DIPLOMA_ASR_BEAM=$(ASR_BEAM) \
+		-e DIPLOMA_ASR_THREADS=$(ASR_THREADS) \
+		-e DIPLOMA_TORCH_THREADS=$(TORCH_THREADS) \
+		$(CONTAINER) python3 -m src.dashboard.app
+
+dashboard-fast: ## Fastest dashboard preset (tiny.en, greedy, 4 threads)
+	$(MAKE) --no-print-directory dashboard ASR_MODEL=tiny.en ASR_BEAM=1 ASR_THREADS=4
 
 predict: ## Score one WAV with the offline detector (INPUT=path)
 	docker exec $(CONTAINER) python3 -m scripts.predict --input $(INPUT)

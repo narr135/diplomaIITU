@@ -7,6 +7,7 @@ logistic head is trained, which keeps the model small and exportable.
 
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -28,6 +29,10 @@ def model_dependencies():
 
 def load_model(model_name: str = DEFAULT_MODEL, device: str = "cpu"):
     torch, feature_extractor_cls, model_cls = model_dependencies()
+    threads = int(os.environ.get("DIPLOMA_TORCH_THREADS", "0")) or max(
+        1, (os.cpu_count() or 4) // 2
+    )
+    torch.set_num_threads(max(1, threads))
     extractor = feature_extractor_cls.from_pretrained(model_name)
     model = model_cls.from_pretrained(model_name)
     model.to(torch.device(device))

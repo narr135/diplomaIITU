@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import tempfile
+import time
 from html import escape
 from pathlib import Path
 
@@ -34,13 +35,27 @@ CONTENT_TASKS = {
 _ASR = None
 _PROGRESS = gr.Progress()
 
+if Path(DEFAULT_MODEL_PATH).suffix != ".onnx":
+    print(
+        "[model] active detector is the joblib bundle; run `make export-onnx` "
+        "for much faster CPU inference.",
+        flush=True,
+    )
+
 
 def get_asr():
     global _ASR
     if _ASR is None:
         from src.asr import load_model
 
-        _ASR = load_model("small.en", device="cpu", compute_type="int8")
+        model_size = os.environ.get("DIPLOMA_ASR_MODEL", "base.en")
+        _ASR = load_model(model_size, device="cpu", compute_type="int8")
+        print(
+            f"[asr] model={model_size} "
+            f"threads={os.environ.get('DIPLOMA_ASR_THREADS', 'auto')} "
+            f"beam={os.environ.get('DIPLOMA_ASR_BEAM', '1')}",
+            flush=True,
+        )
     return _ASR
 
 
@@ -243,9 +258,18 @@ def analyze(
         key_terms=key_terms,
     )
     progress(0.7, desc="Scoring")
+    step = time.perf_counter()
     spoof = predict_authenticity(audio_path, model_path=model_path)
+    spoof_seconds = round(time.perf_counter() - step, 2)
     report = build_report(result, spoof=spoof, meta={"source": Path(audio_path).name})
+    step = time.perf_counter()
     charts = collect_charts(report)
+    chart_seconds = round(time.perf_counter() - step, 2)
+    timings = dict(result.get("timings", {}))
+    timings["authenticity"] = spoof_seconds
+    timings["charts"] = chart_seconds
+    timings["wall"] = round(float(timings.get("total", 0.0)) + spoof_seconds + chart_seconds, 2)
+    print(f"[timings] {timings}", flush=True)
     auth_frame, auth_detail = _auth_details(report)
     progress(1.0, desc="Done")
     return (

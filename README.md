@@ -26,7 +26,7 @@ Then open <http://localhost:7860>. Record or upload an English response, press *
 
 The first analysis downloads Whisper (about 500 MB). If the joblib detector is used, WavLM is downloaded too (about 360 MB); the ONNX export needs no WavLM download. Content assessment downloads all-MiniLM-L6-v2 (about 80 MB) the first time a model answer is supplied. After that, the dashboard works offline.
 
-Stop the dashboard with `Ctrl+C`, then stop the container with `make down`.
+Stop the dashboard with `Ctrl+C`, then stop the container with `make down`. The full sequence, including background dashboards and the dedicated CPU dashboard container, is in “Stopping the dashboard and container” below.
 
 ---
 
@@ -62,12 +62,9 @@ make dashboard
 
 Open <http://localhost:7860>. The JupyterLab URL is printed by `make url` (default <http://localhost:8888/lab?token=diploma>).
 
-`make dashboard` runs in the foreground. Use a second terminal and leave it open. To stop:
+`make dashboard` runs in the foreground. Use a second terminal and leave it open.
 
-```bash
-# Ctrl+C in the dashboard terminal
-make down
-```
+Stop the dashboard with `Ctrl+C`. Stop and remove the container with `make down`. The complete shutdown sequence is in “Stopping the dashboard and container” below.
 
 ### Dashboard on the GPU image
 
@@ -91,6 +88,56 @@ make up DASHBOARD_PORT=7862
 ```
 
 The dashboard inside the container always listens on 7860; `DASHBOARD_PORT` only changes the host port. Open <http://localhost:7862> in that example.
+
+---
+
+## Stopping the dashboard and container
+
+`make dashboard` runs in the foreground. Press `Ctrl+C` in that terminal to stop the dashboard.
+
+Then stop and remove the default containers:
+
+```bash
+make down
+```
+
+`make down` removes both `diploma-jupyter` (CPU) and `diploma-jupyter-rocm` (GPU) if they exist.
+
+### Dashboard started in the background
+
+If you used `docker exec -d` or started the dedicated CPU-only dashboard container, `Ctrl+C` is not available. Stop the app first:
+
+```bash
+docker exec diploma-jupyter pkill -f 'src.dashboard.app'
+docker exec diploma-jupyter-rocm pkill -f 'src.dashboard.app'
+```
+
+Then stop the containers:
+
+```bash
+docker stop diploma-jupyter
+docker stop diploma-jupyter-rocm
+docker rm -f diploma-dashboard-cpu
+```
+
+The last command removes the dedicated CPU-only dashboard container used on some laptops. Adjust the name if you chose a different one.
+
+Check what is still running:
+
+```bash
+docker ps
+```
+
+Your data, models and reports are stored on the host and are not deleted by stopping or removing the containers.
+
+### Cleanup commands
+
+| Command | Effect |
+|---|---|
+| `make down` | Stop and remove the default CPU/GPU containers |
+| `docker rm -f diploma-dashboard-cpu` | Remove the dedicated CPU dashboard container |
+| `make clean` | Stop containers and remove Python caches |
+| `make clean-images` | Remove the built images |
 
 ---
 
@@ -534,6 +581,34 @@ These numbers come from held-out folds, not from the final bundle, which is refi
 
 ---
 
+## Running on a CPU-only laptop
+
+The dashboard defaults to `base.en`, greedy decoding (`beam=1`) and half the logical cores. On a 4-core / 8-thread laptop this is the recommended balance.
+
+| Command | ASR | Decoding | Threads |
+|---|---|---|---|
+| `make dashboard` | `base.en` | beam 1 | automatic (half logical) |
+| `make dashboard-fast` | `tiny.en` | beam 1 | 4 |
+| `make dashboard ASR_MODEL=small.en ASR_BEAM=5` | `small.en` | beam 5 | automatic |
+
+**Check the detector backend.** In the Authenticity tab, the detail line shows `Feature: wavlm-onnx` or `Feature: wavlm`. If it says `wavlm`, the dashboard is using the joblib/PyTorch path, which is much slower on CPU and also triggers the scikit-learn version warning. Generate the ONNX bundle once:
+
+```bash
+make export-onnx
+```
+
+Alternatively, copy `models/spoof_bundle.onnx` and `models/spoof_bundle.onnx.json` from the training machine. Restart the dashboard; the ONNX Runtime path is used automatically.
+
+Each analysis prints a line like:
+
+```text
+[timings] {'load_audio': 0.2, 'acoustic': 1.1, 'asr': 42.3, ...}
+```
+
+Use it to see whether ASR or the detector dominates. The first analysis downloads Whisper, and WavLM if the joblib is used; the first content assessment downloads MiniLM. Leave the model answer empty if content assessment is not needed.
+
+---
+
 ## Tests and code quality
 
 ```bash
@@ -548,7 +623,7 @@ make test CONTAINER=diploma-jupyter-rocm
 make lint CONTAINER=diploma-jupyter-rocm
 ```
 
-The suite covers metrics and splits, feature extraction, preprocessing, manifest audits, the analysis pipeline, content assessment, report rendering, the dashboard handlers, ONNX inference and the model registry. Current suite: 96 tests, passing in the CPU and ROCm images.
+The suite covers metrics and splits, feature extraction, preprocessing, manifest audits, the analysis pipeline, content assessment, report rendering, the dashboard handlers, ONNX inference and the model registry. Current suite: 99 tests, passing in the CPU and ROCm images.
 
 ---
 

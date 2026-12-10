@@ -23,6 +23,7 @@ def build_report(
         "asr": analysis.get("asr", {}),
         "fluency": analysis.get("fluency"),
         "content": analysis.get("content"),
+        "timings": analysis.get("timings"),
         "spoof": spoof,
         "meta": meta or {},
     }

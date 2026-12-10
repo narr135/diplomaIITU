@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import os
 import subprocess
 import tempfile
+import time
 from pathlib import Path
 
 import numpy as np
@@ -66,12 +68,27 @@ def analyze_response(
     content_config: dict | None = None,
     text_encoder=None,
 ) -> dict[str, object]:
+    timings: dict[str, float] = {}
+    started = time.perf_counter()
+
+    step = time.perf_counter()
     samples = load_audio(audio_path)
+    timings["load_audio"] = round(time.perf_counter() - step, 2)
+
+    step = time.perf_counter()
     acoustic = analyze_acoustic(samples, TARGET_SR)
-    transcription = transcribe_recording(asr_model, samples)
+    timings["acoustic"] = round(time.perf_counter() - step, 2)
+
+    step = time.perf_counter()
+    beam_size = int(os.environ.get("DIPLOMA_ASR_BEAM", "1"))
+    transcription = transcribe_recording(asr_model, samples, beam_size=beam_size)
+    timings["asr"] = round(time.perf_counter() - step, 2)
+
+    step = time.perf_counter()
     speech = analyze_speech(
         transcription["words"], float(transcription["duration_s"])  # type: ignore[arg-type]
     )
+    timings["speech"] = round(time.perf_counter() - step, 2)
     duration = round(float(len(samples) / TARGET_SR), 2)
     rubric = config or load_rubric()
 
@@ -79,7 +96,9 @@ def analyze_response(
     fluency_level = None
     fluency_gated = False
     if fluency_model is not None:
+        step = time.perf_counter()
         fluency_prediction = fluency_model.predict_analysis(acoustic, speech, duration)
+        timings["fluency_model"] = round(time.perf_counter() - step, 2)
         gate = float(rubric.get("fluency", {}).get("model_gate", 0.55))
         if float(fluency_prediction.get("probability", 0.0)) >= gate:
             fluency_level = fluency_prediction.get("level")
@@ -88,6 +107,7 @@ def analyze_response(
 
     content = None
     if model_answer and str(model_answer).strip():
+        step = time.perf_counter()
         content = assess_content(
             str(transcription["text"]),
             str(model_answer),
@@ -95,7 +115,9 @@ def analyze_response(
             config=content_config,
             encoder=text_encoder,
         )
+        timings["content"] = round(time.perf_counter() - step, 2)
 
+    step = time.perf_counter()
     evaluation = evaluate(
         acoustic,
         speech,
@@ -105,8 +127,12 @@ def analyze_response(
         content=content,
         fluency_gated=fluency_gated,
     )
+    timings["evaluation"] = round(time.perf_counter() - step, 2)
+    timings["total"] = round(time.perf_counter() - started, 2)
+
     return {
         "duration_s": duration,
+        "timings": timings,
         "acoustic": acoustic,
         "asr": {
             "language": transcription["language"],
