@@ -40,7 +40,7 @@ Repository layout, tests, privacy, conventions and licenses.
 │   ├── dev.txt                notebook/test/lint tools
 │   └── tts.txt                Optional Piper/Coqui synthesis stack
 ├── src/
-│   ├── analysis/              Acoustic, speech, rubric and pipeline code
+│   ├── analysis/              Acoustic, speech, feature-export and rubric code
 │   ├── dashboard/             Gradio app, model registry, active-model adapter
 │   ├── eval/                  EER, protocols, reports, scoring CLI
 │   ├── features/              eGeMAPS, LFCC, WavLM embeddings

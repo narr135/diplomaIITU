@@ -15,6 +15,7 @@ import gradio as gr
 import pandas as pd
 
 from src.analysis.content import load_content_config
+from src.analysis.feature_export import export_feature_bundle, parse_questions
 from src.analysis.pipeline import analyze_response, analyze_vowel
 from src.config import load_settings
 from src.dashboard import models as model_registry
@@ -260,10 +261,15 @@ def analyze(
     model_path: str | None,
     model_answer: str | None,
     key_terms: str | None,
+    question_timing: str | None,
     progress=_PROGRESS,
 ):
     if not audio_path:
         raise gr.Error("Record or upload a response first.")
+    try:
+        questions = parse_questions(question_timing)
+    except ValueError as error:
+        raise gr.Error(f"Question timing: {error}") from error
     progress(0.05, desc="Decoding audio")
     result = analyze_response(
         audio_path,
@@ -271,12 +277,20 @@ def analyze(
         fluency_model=get_fluency_model(),
         model_answer=model_answer,
         key_terms=key_terms,
+        questions=questions,
     )
     progress(0.7, desc="Scoring")
     step = time.perf_counter()
     spoof = predict_authenticity(audio_path, model_path=model_path)
     spoof_seconds = round(time.perf_counter() - step, 2)
-    report = build_report(result, spoof=spoof, meta={"source": Path(audio_path).name})
+    report = build_report(
+        result,
+        spoof=spoof,
+        meta={
+            "source": Path(audio_path).name,
+            "source_path": str(Path(audio_path).resolve()),
+        },
+    )
     step = time.perf_counter()
     charts = collect_charts(report)
     chart_seconds = round(time.perf_counter() - step, 2)
@@ -334,6 +348,26 @@ def build_files(report: dict | None):
     html_path.write_text(render_html(report, pngs), encoding="utf-8")
     pdf_path = render_pdf(report, directory / "report.pdf", pngs)
     return [str(json_path), str(html_path), str(pdf_path)]
+
+
+def build_feature_files(report: dict | None, include_egemaps: bool):
+    if not report:
+        raise gr.Error("Analyze a response first, then export features.")
+    directory = Path(tempfile.mkdtemp(prefix="speaking_features_"))
+    meta = report.get("meta") if isinstance(report.get("meta"), dict) else {}
+    audio_path = meta.get("source_path") if isinstance(meta, dict) else None
+    try:
+        paths = export_feature_bundle(
+            report,
+            directory,
+            include_egemaps=bool(include_egemaps),
+            audio_path=audio_path,
+        )
+    except Exception as error:  # noqa: BLE001 - surfaced as a UI error
+        raise gr.Error(f"Feature export failed: {error}") from error
+    return [str(paths["features_csv"]), str(paths["features_json"]),
+            str(paths["time_series_csv"]), str(paths["time_series_json"]),
+            str(paths["archive"])]
 
 
 def load_content_preset(name: str | None):
@@ -448,6 +482,17 @@ def build_demo() -> gr.Blocks:
                     lines=2,
                     label="Key terms (comma or newline; aliases with |)",
                 )
+            with gr.Accordion("Question timing (optional)", open=False):
+                question_timing = gr.Textbox(
+                    lines=3,
+                    label="Question boundaries (seconds)",
+                    placeholder="Q1 | 0.0 | 4.2\nQ2 | 5.0 | 9.3",
+                )
+                gr.Markdown(
+                    "Format: `id | question start | question end` or "
+                    "`question start | question end`. Used for per-answer "
+                    "features and response latency."
+                )
             analyze_button = gr.Button("Analyze response", variant="primary")
             score = gr.Markdown()
             metrics = gr.Dataframe(headers=["Metric", "Value"], interactive=False, wrap=True)
@@ -485,6 +530,19 @@ def build_demo() -> gr.Blocks:
             )
             report_button = gr.Button("Build report files", variant="primary")
             report_files = gr.File(file_count="multiple", label="Downloads")
+            gr.Markdown(
+                "### Feature and time-series export\n"
+                "CSV/JSON tables for the whole response, question answers, "
+                "5/10/20 s windows, before/after prolonged pauses, and "
+                "beginning/middle/end. The ZIP contains `features.csv`, "
+                "`features.json`, `time_series.csv` and `time_series.json`."
+            )
+            egemaps_checkbox = gr.Checkbox(
+                label="Include eGeMAPS 88 features (development image; slower)",
+                value=False,
+            )
+            features_button = gr.Button("Export features")
+            features_files = gr.File(file_count="multiple", label="Feature downloads")
 
         with gr.Tab("Authenticity"):
             gr.Markdown(
@@ -548,7 +606,7 @@ def build_demo() -> gr.Blocks:
 
         analyze_button.click(
             analyze,
-            inputs=[audio, active_model, model_answer, key_terms],
+            inputs=[audio, active_model, model_answer, key_terms, question_timing],
             outputs=[
                 state,
                 score,
@@ -577,6 +635,11 @@ def build_demo() -> gr.Blocks:
             outputs=[vowel_table, vowel_plot, vowel_note],
         )
         report_button.click(build_files, inputs=state, outputs=report_files)
+        features_button.click(
+            build_feature_files,
+            inputs=[state, egemaps_checkbox],
+            outputs=features_files,
+        )
 
         export_button.click(export_current_model, inputs=active_model, outputs=export_file)
         import_button.click(

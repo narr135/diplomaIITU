@@ -12,6 +12,7 @@ import numpy as np
 
 from src.analysis.acoustic import analyze_acoustic, voice_stability
 from src.analysis.content import assess_content
+from src.analysis.feature_export import build_feature_table
 from src.analysis.rubric import evaluate, load_rubric
 from src.analysis.speech import analyze_speech, highlight_transcript
 from src.asr import transcribe_recording
@@ -67,6 +68,7 @@ def analyze_response(
     key_terms: str | list[str] | None = None,
     content_config: dict | None = None,
     text_encoder=None,
+    questions: list[dict[str, object]] | None = None,
 ) -> dict[str, object]:
     timings: dict[str, float] = {}
     started = time.perf_counter()
@@ -90,6 +92,9 @@ def analyze_response(
     )
     timings["speech"] = round(time.perf_counter() - step, 2)
     duration = round(float(len(samples) / TARGET_SR), 2)
+    step = time.perf_counter()
+    feature_table = build_feature_table(speech, acoustic, duration, questions)
+    timings["features"] = round(time.perf_counter() - step, 2)
     rubric = config or load_rubric()
 
     fluency_prediction = None
@@ -141,6 +146,8 @@ def analyze_response(
             "n_words": transcription["n_words"],
         },
         "speech": {**speech, "highlighted": highlight_transcript(speech)},
+        "features": feature_table,
+        "questions": questions or [],
         "fluency": fluency_prediction,
         "fluency_gated": fluency_gated,
         "content": content,

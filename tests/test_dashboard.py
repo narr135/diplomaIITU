@@ -14,6 +14,7 @@ from src.dashboard.app import (
     _recommendations_markdown,
     _score_markdown,
     build_demo,
+    build_feature_files,
 )
 from src.report import build_report
 
@@ -75,6 +76,13 @@ def test_handlers_render_expected_text() -> None:
 def test_build_demo_constructs_blocks() -> None:
     demo = build_demo()
     assert type(demo).__name__ == "Blocks"
+
+
+def test_feature_export_handler_returns_files() -> None:
+    files = build_feature_files(_report(), False)
+    assert len(files) == 5
+    assert any(path.endswith("features.csv") for path in files)
+    assert any(path.endswith("feature_export.zip") for path in files)
 
 
 def test_content_handlers() -> None:

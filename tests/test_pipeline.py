@@ -73,6 +73,9 @@ def test_analyze_response_produces_report(tmp_path: Path) -> None:
     assert 0.0 <= float(result["evaluation"]["overall"]) <= 100.0
     assert result["evaluation"]["recommendations"]
     assert result["speech"]["highlighted"]
+    assert result["features"]
+    assert any(row["kind"] == "response" for row in result["features"])
+    assert any(row["kind"] == "window" for row in result["features"])
 
 
 def test_low_confidence_fluency_falls_back_to_rubric(tmp_path: Path) -> None:

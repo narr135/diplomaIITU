@@ -20,6 +20,8 @@ def build_report(
         "evaluation": analysis.get("evaluation", {}),
         "acoustic": analysis.get("acoustic", {}),
         "speech": analysis.get("speech", {}),
+        "features": analysis.get("features", []),
+        "questions": analysis.get("questions", []),
         "asr": analysis.get("asr", {}),
         "fluency": analysis.get("fluency"),
         "content": analysis.get("content"),

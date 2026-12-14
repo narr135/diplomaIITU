@@ -51,3 +51,11 @@ Every supported `make` target. All commands run from the project root.
 Any development target that runs `docker exec` accepts `CONTAINER=...`; the default is `diploma-jupyter` (CPU). Production containers start the dashboard directly and do not use `docker exec`.
 
 Platform convenience installers live in `scripts/install/`; see [Install and deploy](install.md#optional-install-scripts).
+
+Export segment features and time series from a saved report:
+
+```bash
+docker exec -it diploma-jupyter python3 -m scripts.export_features \
+  --report /workspace/reports/report.json \
+  --output /workspace/reports/feature_export
+```
